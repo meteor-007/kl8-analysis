@@ -42,6 +42,18 @@ hs=[r["hits"] for r in rec]
 print(f"46法单法: 均值{np.mean(hs):.2f} 中位{np.median(hs):.1f} 最高{max(hs)} 最低{min(hs)}")
 print("命中最高10:", [(r['key'],r['hits']) for r in rec[:10]])
 print("命中最低5:", [(r['key'],r['hits']) for r in rec[-5:]])
+top3=rec[:3]; p3=[]
+for r in top3:
+    m=last["methods"].get(r["key"])
+    p3.append((r["key"],r["name"],r["hits"],sorted(int(x) for x in m["top20"]) if m else []))
+inter=sorted(set(p3[0][3])&set(p3[1][3])&set(p3[2][3]))
+uni=sorted(set(p3[0][3])|set(p3[1][3])|set(p3[2][3]))
+print("="*72)
+print(f"[复盘前三法·本期单独预测] {target}")
+for k,nm,h,pk in p3:
+    print(f"  {k}（{nm}，上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
+print(f"  三法交集({len(inter)}): "+" ".join(f"{x:02d}" for x in inter))
+print(f"  三法并集({len(uni)}): "+" ".join(f"{x:02d}" for x in uni))
 
 vn=consensus(last); vn29=consensus(last,set(keys29))
 cons20=sorted(vn29,key=lambda n:(-vn29[n],n))[:20]
@@ -78,6 +90,12 @@ ws3.append(["排名","号码","得票(29法)","复盘期开出"])
 for i,n in enumerate(cons20): ws3.append([i+1,int(n),vn29[n],"是" if n in actual else "否"])
 for c in ws3[1]: c.font=Font(bold=True)
 
+ws5=wb.create_sheet("前三法预测")
+ws5.append(["方法","上期命中/20","本期20码"])
+for k,nm,h,pk in p3: ws5.append([f"{k}（{nm}）",h," ".join(f"{x:02d}" for x in pk)])
+ws5.append(["三法交集",""," ".join(f"{x:02d}" for x in inter)])
+for c in ws5[1]: c.font=Font(bold=True)
+
 c6=[int(x) for x in cons20[:6]]
 buckets=[cons20[i:i+5] for i in range(0,20,5)]
 wechat=[f"【快乐8 第{target}期 参考】",
@@ -88,7 +106,10 @@ for i,b in enumerate(buckets): wechat.append(f"{'ABCD'[i]}桶: "+" ".join(f"{n:0
 wechat += ["","三、搭配参考",
         "选二: "+f"{c6[0]:02d}+{c6[1]:02d} / {c6[2]:02d}+{c6[3]:02d} / {c6[4]:02d}+{c6[5]:02d}",
         "选三: "+f"{c6[0]:02d}+{c6[1]:02d}+{c6[2]:02d} / {c6[3]:02d}+{c6[4]:02d}+{c6[5]:02d}","",
-        "四、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。"]
+        "四、上期命中前三法·本期单独预测"]
+for k,nm,h,pk in p3: wechat.append(f"{k}（上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
+wechat += ["三法交集: "+" ".join(f"{x:02d}" for x in inter),"",
+        "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。"]
 wtext="\n".join(wechat)
 (ROOT/f"report/微信分桶_{target}期.txt").write_text(wtext,encoding="utf-8")
 ws4=wb.create_sheet("微信分桶原文")
