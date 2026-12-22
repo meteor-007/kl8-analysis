@@ -1,4 +1,4 @@
-"""自进闭环一键跑：留痕(L1) → 结算(L2) → 权重与判据(L4/L3)。
+"""自进闭环一键跑：留痕(L1) → 结算(L2) → 权重与判据(L4/L3) → 产物归档。
 
 每天出完预测后跑一次即可（约 30–60 s，46 key 现算）：
     python scripts\\selfloop.py                 # 全量 46 法
@@ -47,6 +47,8 @@ def main() -> int:
     rc |= r
     r = call("method_scoreboard.py")
     rc |= (0 if r in (0, 4) else r)  # 4 = 尚无结算数据
+    r = call("archive_report.py", "--apply", "--days", "30")
+    rc |= r
     print(f"\n[自进闭环] 完成 rc={rc}")
     return rc
 
