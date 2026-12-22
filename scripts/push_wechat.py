@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-import argparse, json, os, urllib.parse, urllib.request
+import argparse, base64, hashlib, hmac, json, os, time, urllib.parse, urllib.request
 from pathlib import Path
 
 
@@ -30,6 +30,15 @@ def send_serverchan(sckey: str, title: str, text: str) -> str:
     return _post(f"https://sctapi.ftqq.com/{sckey}.send", body, "application/x-www-form-urlencoded")
 
 
+def send_dingtalk(url: str, text: str, secret: str | None = None) -> str:
+    if secret:
+        ts = str(round(time.time() * 1000))
+        sign = base64.b64encode(hmac.new(secret.encode(), f"{ts}\n{secret}".encode(), hashlib.sha256).digest())
+        url += ("&" if "?" in url else "?") + f"timestamp={ts}&sign={urllib.parse.quote_plus(sign)}"
+    body = json.dumps({"msgtype": "text", "text": {"content": text[:18000]}}, ensure_ascii=False).encode("utf-8")
+    return _post(url, body, "application/json")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     g = ap.add_mutually_exclusive_group(required=True)
@@ -40,14 +49,18 @@ def main() -> int:
     a = ap.parse_args()
     text = Path(a.file).read_text(encoding="utf-8") if a.file else a.text
     hook = os.environ.get("KX_WEBHOOK")
+    dt = os.environ.get("KX_DINGTALK_URL")
+    dt_secret = os.environ.get("KX_DINGTALK_SECRET")
     sckey = os.environ.get("KX_SCKEY")
-    if a.dry or not (hook or sckey):
-        print(f"[微信推送] 干跑/未配置（内容 {len(text)} 字）：\n{text}")
+    if a.dry or not (hook or dt or sckey):
+        print(f"[推送] 干跑/未配置（内容 {len(text)} 字）：\n{text}")
         return 0
     if hook:
-        print("[微信推送] 企业微信:", send_wecom(hook, text))
+        print("[推送] 企业微信:", send_wecom(hook, text))
+    elif dt:
+        print("[推送] 钉钉:", send_dingtalk(dt, text, dt_secret))
     else:
-        print("[微信推送] Server酱:", send_serverchan(sckey, a.title, text))
+        print("[推送] Server酱:", send_serverchan(sckey, a.title, text))
     return 0
 
 
