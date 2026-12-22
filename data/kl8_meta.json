@@ -1,0 +1,50 @@
+{
+  "source": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=kl8",
+  "fetched_at": "2026-12-22T14:14:01+08:00",
+  "field_map": {
+    "ordered 有序": "kjhyjsx（出球顺序）",
+    "unordered 无序": "red（升序）"
+  },
+  "row_order": "期号降序（最新在前）",
+  "self_contained": "只读本项目 data/ 目录，不依赖任何外部/共享文件",
+  "backfill": {
+    "seed_file": "C:\\D-pan\\Dpanqianyi\\数据分析清单\\data\\kl8_history_ordered.txt",
+    "seed_periods": 2159,
+    "backfilled_from_local": 1816,
+    "coverage": {
+      "official": 343,
+      "local": 1816,
+      "missing": 3
+    },
+    "overlap_checked": 343,
+    "overlap_disagreements": 0,
+    "disagreements": []
+  },
+  "validation": {
+    "issues": 2162,
+    "latest": "2026341 (2026-12-21)",
+    "oldest": "2020001 (2020-10-28)",
+    "duplicate_periods": 0,
+    "bad_draw_size": 0,
+    "bad_number_range": 0,
+    "duplicate_in_draw": 0,
+    "set_mismatch": 0,
+    "ordered_missing": 3,
+    "order_identical_to_sorted": 0,
+    "date_anomalies": [
+      "2021040:2021-02-19 距上一期 11 天",
+      "2021264:2021-10-05 距上一期 5 天",
+      "2022029:2022-02-08 距上一期 11 天",
+      "2022264:2022-10-05 距上一期 5 天",
+      "2023019:2023-01-29 距上一期 11 天",
+      "2023264:2023-10-05 距上一期 5 天",
+      "2024039:2024-02-18 距上一期 11 天",
+      "2024265:2024-10-05 距上一期 5 天",
+      "2025027:2025-02-06 距上一期 11 天",
+      "2025264:2025-10-05 距上一期 5 天",
+      "2026045:2026-02-24 距上一期 11 天",
+      "2026264:2026-10-05 距上一期 5 天"
+    ]
+  },
+  "excel_generated": true
+}

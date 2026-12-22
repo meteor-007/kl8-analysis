@@ -1,0 +1,4 @@
+# ripgrep 忽略清单（.ignore 对所有目录生效，不依赖 git）
+# reports/_batch.log 被终端安全软件（奇安信天擎）拦截，任何进程读取都返回 ACCESS_DENIED，
+# 会让 rg/全项目搜索以 exit 2 中断；这里显式跳过，待安全管理员放行后再删除本行。
+reports/_batch.log

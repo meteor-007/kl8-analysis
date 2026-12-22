@@ -1,0 +1,13 @@
+# 内部/临时产物（可重新生成）
+.dsh-meow/
+__pycache__/
+*.pyc
+work/
+reports/
+*.log
+_patch*.py
+_tmp_*.py
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store

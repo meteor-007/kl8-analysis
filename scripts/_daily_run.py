@@ -1,0 +1,99 @@
+import json, sys, re
+from collections import Counter
+from pathlib import Path
+import numpy as np
+ROOT=Path(r"C:\D-pan\Dpanqianyi\数据分析清单")
+sys.path.insert(0,str(ROOT))
+from kl8pred.core.data import load_history
+from openpyxl import Workbook
+from openpyxl.styles import Font
+
+H=load_history(); periods=[int(p) for p in H.periods]; draws=H.draws
+L=[json.loads(l) for l in (ROOT/"work/ledger/forecasts.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+last=[r for r in L if int(r["period"])==max(int(x["period"]) for x in L)][0]
+target=int(last["period"])
+prev=max((r for r in L if int(r["period"])<target), key=lambda r:int(r["period"]))
+ti=periods.index(int(prev["period"])); actual=set(int(x) for x in draws[ti])
+txt=(ROOT/"docs/27法对照表.md").read_text(encoding="utf-8")
+keys29=[m.group(1) for m in re.finditer(r"\|\s*\d+[a-c]?\s*\|[^|]+\|\s*`([^`]+)`\s*\|",txt)]
+
+def consensus(row,keys=None):
+    v=Counter()
+    for k,m in row["methods"].items():
+        if keys and k not in keys: continue
+        for n in m["top20"]: v[int(n)]+=1
+    return v
+v46=consensus(prev); v29=consensus(prev,set(keys29))
+top46=sorted(v46,key=lambda n:(-v46[n],n))[:20]; top29=sorted(v29,key=lambda n:(-v29[n],n))[:20]
+hot10=sorted(np.argsort(H.mask[max(0,ti-75):ti].sum(0))[::-1][:10]+1)
+rec=[]
+for k,m in prev["methods"].items():
+    top=set(int(x) for x in m["top20"])
+    rec.append(dict(key=k,name=m["name"],hits=len(top&actual),picks=sorted(top)))
+rec.sort(key=lambda r:(-r["hits"],r["key"]))
+
+print("="*72)
+print(f"[复盘] {prev['period']}（数据截止 {prev['data_upto_period']}，生成 {prev['generated_at']}）")
+print("实际开出:", " ".join(f"{n:02d}" for n in sorted(actual)))
+print(f"46法共识20码: {len(set(top46)&actual)}/20（期望5.0）")
+print(f"29法共识20码: {len(set(top29)&actual)}/20（期望5.0）")
+print(f"自建热号top10: {' '.join(f'{n:02d}' for n in hot10)} → {len(set(hot10)&actual)}/10（期望2.5）")
+hs=[r["hits"] for r in rec]
+print(f"46法单法: 均值{np.mean(hs):.2f} 中位{np.median(hs):.1f} 最高{max(hs)} 最低{min(hs)}")
+print("命中最高10:", [(r['key'],r['hits']) for r in rec[:10]])
+print("命中最低5:", [(r['key'],r['hits']) for r in rec[-5:]])
+
+vn=consensus(last); vn29=consensus(last,set(keys29))
+cons20=sorted(vn29,key=lambda n:(-vn29[n],n))[:20]
+print("="*72)
+print(f"[预测] 目标期 {target}，留痕 46 法，异常 {len(last['errors'])}")
+print("29法共识20码:", " ".join(f"{n:02d}" for n in cons20))
+print("得票:", ", ".join(f"{n:02d}:{vn29[n]}" for n in cons20))
+
+# 近期命中（4 期滚动 + 200 期回测）
+roll=json.loads((ROOT/"work/ledger/rolling.json").read_text(encoding="utf-8"))["methods"]
+means=[v["mean_all"] for v in roll.values() if v["n_total"]>=4]
+print("="*72)
+print(f"[近期命中] 已结算 {max(v['n_total'] for v in roll.values())} 期；{len(means)} 法 mean_all: 均值{np.mean(means):.3f} 最高{max(means):.2f} 最低{min(means):.2f} ≥5.5 的 {sum(1 for x in means if x>=5.5)} 法")
+bt=json.loads((ROOT/"report/backtest.json").read_text(encoding="utf-8")) if (ROOT/"report/backtest.json").exists() else None
+if bt and bt.get("results"):
+    rs=bt["results"]; vals=[r["mean_hits"] for r in rs if isinstance(r.get("mean_hits"),(int,float))]
+    top=sorted(rs,key=lambda r:-r["mean_hits"])[:3]; bot=sorted(rs,key=lambda r:r["mean_hits"])[:3]
+    print(f"[200期回测] {len(vals)} 法: 均值{np.mean(vals):.3f} 最高{max(vals):.2f}({top[0]['key']}) 最低{min(vals):.2f}({bot[0]['key']}) lift>=1.05(5.25) 的 {sum(1 for x in vals if x>=5.25)} 法; 随机期望{bt.get('random_expect')}")
+    print("  前三:", [(r['key'],r['mean_hits'],r['lift']) for r in top], " 后三:", [(r['key'],r['mean_hits'],r['lift']) for r in bot])
+
+# Excel
+wb=Workbook(); ws=wb.active; ws.title=f"{prev['period']}复盘"
+ws.append(["key","名称","命中/20","预测20码"])
+for r in rec: ws.append([r["key"],r["name"],r["hits"]," ".join(f"{n:02d}" for n in r["picks"])])
+for c in ws[1]: c.font=Font(bold=True)
+ws.freeze_panes="A2"
+ws2=wb.create_sheet(f"{target}预测")
+ws2.append(["key","名称","家族","前20码"])
+for k,m in last["methods"].items(): ws2.append([k,m["name"],m.get("family","")," ".join(f"{n:02d}" for n in m["top20"])])
+for c in ws2[1]: c.font=Font(bold=True)
+ws2.freeze_panes="A2"
+ws3=wb.create_sheet("共识码")
+ws3.append(["排名","号码","得票(29法)","复盘期开出"])
+for i,n in enumerate(cons20): ws3.append([i+1,int(n),vn29[n],"是" if n in actual else "否"])
+for c in ws3[1]: c.font=Font(bold=True)
+
+c6=[int(x) for x in cons20[:6]]
+buckets=[cons20[i:i+5] for i in range(0,20,5)]
+wechat=[f"【快乐8 第{target}期 参考】",
+        f"数据截止 {prev['period']}；本组为方法覆盖度记录，不构成投注建议。","",
+        "一、共识20码（29法得票）"," ".join(f"{n:02d}" for n in cons20),"",
+        "二、分桶（4桶×5码）"]
+for i,b in enumerate(buckets): wechat.append(f"{'ABCD'[i]}桶: "+" ".join(f"{n:02d}" for n in b))
+wechat += ["","三、搭配参考",
+        "选二: "+f"{c6[0]:02d}+{c6[1]:02d} / {c6[2]:02d}+{c6[3]:02d} / {c6[4]:02d}+{c6[5]:02d}",
+        "选三: "+f"{c6[0]:02d}+{c6[1]:02d}+{c6[2]:02d} / {c6[3]:02d}+{c6[4]:02d}+{c6[5]:02d}","",
+        "四、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。"]
+wtext="\n".join(wechat)
+(ROOT/f"report/微信分桶_{target}期.txt").write_text(wtext,encoding="utf-8")
+ws4=wb.create_sheet("微信分桶原文")
+for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
+xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
+print("="*72); print(wtext)
+print("saved:",xlsx.name)
+json.dump(dict(prev=int(prev["period"]),recap=rec,cons20=cons20),open(ROOT/"work/audit/_recap.json","w",encoding="utf-8"),ensure_ascii=False,indent=1,default=int)
