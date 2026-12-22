@@ -2,13 +2,13 @@
 
 规则（全部写死在脚本里，不允许通过参数放宽）：
 1. 目标只能是「单聊 陈志伟」，没有 --to / --group，参数改了也没用。
-2. 只接受 report\\微信分桶_<7位期号>期.txt 这一种文件；标题必须是「快乐8 <期> 预测」。
+2. 只接受 report\\微信分桶_<7位期号>期.txt 这一种文件；标题必须是「<期号>数据分析」。
 3. 同一任务同一期只发一次（--tag 区分任务：daily/fetch3d/ticai，默认 daily）；每天最多 3 条（状态记在 work\\push_state.json）。
 4. KX_DINGTALK=0 或 KX_DINGTALK_OFF=1 时直接拒绝。
 5. 失败只返回非 0 并打印原因，不做任何降级发送。
 
 用法：
-    python scripts\\push_dingtalk.py --file report\\微信分桶_2026342期.txt --title "快乐8 2026342 预测"
+    python scripts\\push_dingtalk.py --file report\\微信分桶_2026342期.txt --title "2026342数据分析"
     python scripts\\push_dingtalk.py --file ... --title ... --tag fetch3d --dry
 """
 import argparse
@@ -31,7 +31,7 @@ LIMIT_CHARS = 1800          # 单条文本安全上限
 DAILY_MAX = 3               # 每天最多发送条数
 STATE = ROOT / "work" / "push_state.json"
 NAME_RE = re.compile(r"^微信分桶_(\d{7})期\.txt$")
-TITLE_RE = re.compile(r"^快乐8 (\d{7}) 预测$")
+TITLE_RE = re.compile(r"^(\d{7})数据分析$")
 
 
 def die(msg: str) -> int:
@@ -108,7 +108,7 @@ def main() -> int:
     period = m.group(1)
     mt = TITLE_RE.match(a.title.strip())
     if not mt or mt.group(1) != period:
-        return die(f"标题不合规，必须是「快乐8 {period} 预测」：{a.title}")
+        return die(f"标题不合规，必须是「{period}数据分析」：{a.title}")
 
     text = f.read_text(encoding="utf-8")
     if "快乐8" not in text:

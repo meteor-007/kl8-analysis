@@ -93,7 +93,7 @@ python scripts\hotcold_v2_report.py         # 冷热号完整版专项报告
 
 ## 9. 对外发送（硬规则，2026-12-22 15:26 起）
 
-**唯一允许的对外发送**：`scripts\push_dingtalk.py` 每个任务每期一次（`--tag daily|fetch3d|ticai`，只影响去重键、不影响目标），把 `report\微信分桶_<期>期.txt` 发到钉钉**单聊陈志伟**。
+**唯一允许的对外发送**：`scripts\push_dingtalk.py` 每个任务每期一次（`--tag daily|fetch3d|ticai`，只影响去重键、不影响目标），把 `report\微信分桶_<期>期.txt` 发到钉钉**单聊陈志伟**；标题固定为「<期号>数据分析」。
 
 除此之外，**禁止一切主动对外发送**，包括但不限于：
 
@@ -104,3 +104,9 @@ python scripts\hotcold_v2_report.py         # 冷热号完整版专项报告
 例外只有一种：用户**在当前对话里**明确要求发某条消息，且范围、对象、内容都已说清。子代理同样受本条约束；定时任务只走 `push_dingtalk.py`，失败就只打印原因、不降级。
 
 校验：`push_dingtalk.py` 内置目标锁定/文件名校验/同任务同期一次/每日 3 条/开关；改脚本放宽防护视同违规。
+
+## 10. 禁止擅自删除文件（硬规则，2026-12-22 15:35 起）
+
+- 任何**删除、覆盖、移动**既有产物的动作（`report\`、`data\`、`scripts\`、`kl8pred\`、`work\` 里的已有文件）都必须先经用户确认；**测试一律用副本**（`%TEMP%` 或 `work\snapshot\`），测完只删自己刚建的副本。
+- 发现自己误删，立刻从 git 恢复（`git checkout <commit> -- <path>`）并单独提交说明，同时告知用户。
+- 清理临时文件只能删本会话自己新建的 `_*.py` 与 `%TEMP%`/`work\snapshot\` 内容；`report\` 与 `data\` 的既有文件一律不动。
