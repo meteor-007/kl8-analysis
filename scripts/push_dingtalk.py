@@ -3,13 +3,13 @@
 规则（全部写死在脚本里，不允许通过参数放宽）：
 1. 目标只能是「单聊 陈志伟」，没有 --to / --group，参数改了也没用。
 2. 只接受 report\\微信分桶_<7位期号>期.txt 这一种文件；标题必须是「快乐8 <期> 预测」。
-3. 同一期只发一次；每天最多 3 条（状态记在 work\\push_state.json）。
+3. 同一任务同一期只发一次（--tag 区分任务：daily/fetch3d/ticai，默认 daily）；每天最多 3 条（状态记在 work\\push_state.json）。
 4. KX_DINGTALK=0 或 KX_DINGTALK_OFF=1 时直接拒绝。
 5. 失败只返回非 0 并打印原因，不做任何降级发送。
 
 用法：
     python scripts\\push_dingtalk.py --file report\\微信分桶_2026342期.txt --title "快乐8 2026342 预测"
-    python scripts\\push_dingtalk.py --file ... --dry
+    python scripts\\push_dingtalk.py --file ... --title ... --tag fetch3d --dry
 """
 import argparse
 import datetime as dt
@@ -26,6 +26,7 @@ DWS = Path(os.environ.get(
     r"C:\Users\zhiwei.chen\.dsh\cache\dingtalk\desktop\dws-1.0.71-win32-x64\dws.exe",
 ))
 TARGET = "陈志伟"           # 唯一允许的接收人，写死
+TAG_ALLOWED = {"daily", "fetch3d", "ticai"}   # 允许的任务标记（只影响去重，不影响目标）
 LIMIT_CHARS = 1800          # 单条文本安全上限
 DAILY_MAX = 3               # 每天最多发送条数
 STATE = ROOT / "work" / "push_state.json"
@@ -87,6 +88,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", required=True)
     ap.add_argument("--title", required=True)
+    ap.add_argument("--tag", default="daily", help="任务标记，只允许 daily/fetch3d/ticai（只用于去重）")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--force", action="store_true", help="仅用于人工补发同一期，目标仍然是单聊陈志伟")
     a = ap.parse_args()
@@ -94,6 +96,8 @@ def main() -> int:
     why = check_env()
     if why:
         return die(f"推送已被关闭（{why}）")
+    if a.tag not in TAG_ALLOWED:
+        return die(f"--tag 只允许 {sorted(TAG_ALLOWED)}，收到：{a.tag}")
 
     f = Path(a.file).resolve()
     m = NAME_RE.match(f.name)
@@ -112,22 +116,23 @@ def main() -> int:
     body = build(text, a.title)
 
     st = load_state()
-    if period in st.get("sent", {}) and not a.force:
-        return die(f"{period} 期已经发过（{st['sent'][period]}），同期不重复发送；确需补发用 --force")
+    key = f"{period}:{a.tag}"
+    if key in st.get("sent", {}) and not a.force:
+        return die(f"{period} 期（{a.tag}）已经发过（{st['sent'][key]}），同任务同期不重复发送；确需补发用 --force")
     n_today = st.get("days", {}).get(today(), 0)
     if n_today >= DAILY_MAX and not a.force:
         return die(f"今天已发 {n_today} 条，达到上限 {DAILY_MAX}")
 
     if a.dry:
-        print(f"[dry] 目标=单聊{TARGET} 期号={period} 字数={len(body)} 今日已发={n_today}")
+        print(f"[dry] 目标=单聊{TARGET} 期号={period} 任务={a.tag} 字数={len(body)} 今日已发={n_today}")
         return 0
 
     rc = send(body)
     if rc == 0:
-        st.setdefault("sent", {})[period] = dt.datetime.now().isoformat(timespec="seconds")
+        st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
         st.setdefault("days", {})[today()] = n_today + 1
         save_state(st)
-    print(f"[钉钉] rc={rc} 目标=单聊{TARGET} 期号={period} 字数={len(body)}")
+    print(f"[钉钉] rc={rc} 目标=单聊{TARGET} 期号={period} 任务={a.tag} 字数={len(body)}")
     return rc
 
 
