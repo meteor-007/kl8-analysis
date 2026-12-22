@@ -4,12 +4,14 @@
 1. 目标只能是「单聊 陈志伟」，没有 --to / --group，参数改了也没用。
 2. 只接受三个项目各自的「微信桶/一键转发」产物：
    - kl8   : report\\微信分桶_<7位期号>期.txt            标题「<期号>数据分析」
-   - 3d    : 04-每日报告\\微信分桶三彩种_<7位期号>.txt     标题「<期号>三彩种数据分析」
-   - ticai : reports\\竞彩\\<8位日期>\\竞彩全景推演分析_<日期>.md 中「📦 微信分桶」段
+   - 3d    : 04-每日报告\\微信分桶三彩种_<7位期号>.txt     标题「<期号>三彩种数据分析」（含 3D/排3/排5/专家热码 四部分）
+   - ticai : 优先 reports\\竞彩\\<8位日期>\\微信分桶_<日期>.txt；
+             缺省回退到 竞彩全景推演分析_<日期>.md 的「📦 微信分桶」段
              标题「<日期>竞彩数据分析」
-3. 同一项目同一期同一任务只发一次；每天最多 3 条（状态记在 work\\push_state.json）。
-4. KX_DINGTALK=0 或 KX_DINGTALK_OFF=1 时直接拒绝。
-5. 失败只返回非 0 并打印原因，不做任何降级发送。
+3. 长文自动拆条：单条超过 1500 字按行拆分，分条发送并带「（i/n）」，一条逻辑推送算 1 次额度。
+4. 同一项目同一期同一任务只发一次；每天最多 3 次逻辑推送（状态记在 work\\push_state.json）。
+5. KX_DINGTALK=0 或 KX_DINGTALK_OFF=1 时直接拒绝。
+6. 失败只返回非 0 并打印原因，不做任何降级发送。
 
 用法：
     python scripts\\push_dingtalk.py --project kl8   --period 2026342 --tag daily
@@ -32,8 +34,8 @@ DWS = Path(os.environ.get(
 ))
 TARGET = "陈志伟"           # 唯一允许的接收人，写死
 TAG_ALLOWED = {"daily", "fetch3d", "ticai"}   # 允许的任务标记（只影响去重，不影响目标）
-LIMIT_CHARS = 1800          # 单条文本安全上限
-DAILY_MAX = 3               # 每天最多发送条数
+LIMIT_CHARS = 1500          # 单条文本安全上限（超过则拆条）
+DAILY_MAX = 3               # 每天最多推送次数（按逻辑推送计，拆条不额外计数）
 STATE = ROOT / "work" / "push_state.json"
 MD_MARKER = "📦 微信分桶（按推荐等级）"
 
@@ -68,10 +70,22 @@ def check_env() -> str | None:
 
 
 def build(text: str, title: str) -> str:
-    body = f"【{title}】\n{text}"
-    if len(body) > LIMIT_CHARS:
-        body = body[:LIMIT_CHARS] + "\n…（已截断，完整内容见本地 Excel/txt）"
-    return body
+    return f"【{title}】\n{text}"
+
+
+def split_text(text: str, limit: int = LIMIT_CHARS) -> list[str]:
+    """按行拆分，保证每段不超过 limit 字符。"""
+    chunks, cur, size = [], [], 0
+    for line in text.splitlines():
+        step = len(line) + 1
+        if cur and size + step > limit:
+            chunks.append("\n".join(cur))
+            cur, size = [], 0
+        cur.append(line)
+        size += step
+    if cur:
+        chunks.append("\n".join(cur))
+    return chunks
 
 
 def send(body: str) -> int:
@@ -81,9 +95,9 @@ def send(body: str) -> int:
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = (p.stdout or "").strip()
     if out:
-        print(out[:600])
+        print(out[:400])
     if p.stderr.strip():
-        print("stderr:", p.stderr.strip()[:400])
+        print("stderr:", p.stderr.strip()[:300])
     ok = p.returncode == 0 and '"success":true' in out.replace(" ", "")
     return 0 if ok else 1
 
@@ -103,9 +117,12 @@ def resolve(project: str, period: str) -> tuple[Path, str, str]:
     if project == "ticai":
         if not re.fullmatch(r"\d{8}", period):
             raise ValueError("ticai 日期必须是 8 位数字（YYYYMMDD）")
-        f = (Path(r"C:\D-pan\Dpanqianyi\ticai") / "reports" / "竞彩" / period
-             / f"竞彩全景推演分析_{period}.md")
-        return f, f"{period}竞彩数据分析", MD_MARKER
+        d = Path(r"C:\D-pan\Dpanqianyi\ticai") / "reports" / "竞彩" / period
+        f_txt = d / f"微信分桶_{period}.txt"
+        if f_txt.exists():
+            return f_txt, f"{period}竞彩数据分析", MD_MARKER
+        f_md = d / f"竞彩全景推演分析_{period}.md"
+        return f_md, f"{period}竞彩数据分析", MD_MARKER
     raise ValueError(f"未知 project：{project}")
 
 
@@ -158,33 +175,46 @@ def main() -> int:
 
     if not path.exists():
         return die(f"文件不存在：{path}")
-    text = extract_ticai(path) if a.project == "ticai" else path.read_text(encoding="utf-8")
+    text = extract_ticai(path) if path.suffix.lower() == ".md" else path.read_text(encoding="utf-8")
     if must not in text:
         return die(f"正文不含「{must}」，疑似发错文件：{path}")
     if a.project == "kl8" and "report" not in path.parts:
         return die(f"kl8 文件必须位于 report\\ 下：{path}")
 
-    body = build(text, title)
+    chunks = split_text(text)
+    bodies = [
+        build(ch, title if len(chunks) == 1 else f"{title}（{i + 1}/{len(chunks)}）")
+        for i, ch in enumerate(chunks)
+    ]
+
     st = load_state()
     key = f"{a.project}|{period}:{a.tag}"
     if key in st.get("sent", {}) and not a.force:
         return die(f"{period}（{a.project}/{a.tag}）已经发过（{st['sent'][key]}），同项目同任务同期不重复；确需补发用 --force")
     n_today = st.get("days", {}).get(today(), 0)
     if n_today >= DAILY_MAX and not a.force:
-        return die(f"今天已发 {n_today} 条，达到上限 {DAILY_MAX}")
+        return die(f"今天已发 {n_today} 次，达到上限 {DAILY_MAX}")
 
+    total = sum(len(b) for b in bodies)
     if a.dry:
-        print(f"[dry] 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} 字数={len(body)} 今日已发={n_today}")
+        print(f"[dry] 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} "
+              f"拆条={len(bodies)} 总字数={total} 今日已发={n_today}")
         print(f"[dry] 文件={path}")
         return 0
 
-    rc = send(body)
-    if rc == 0:
-        st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
-        st.setdefault("days", {})[today()] = n_today + 1
-        save_state(st)
-    print(f"[钉钉] rc={rc} 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} 字数={len(body)}")
-    return rc
+    for i, body in enumerate(bodies, 1):
+        rc = send(body)
+        print(f"[钉钉] 第 {i}/{len(bodies)} 条 rc={rc} 字数={len(body)}")
+        if rc != 0:
+            print(f"[钉钉·失败] 第 {i} 条发送失败；已发 {i - 1} 条，本期不记为已发送")
+            return rc
+
+    st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
+    st.setdefault("days", {})[today()] = n_today + 1
+    save_state(st)
+    print(f"[钉钉] rc=0 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} "
+          f"拆条={len(bodies)} 总字数={total}")
+    return 0
 
 
 if __name__ == "__main__":
