@@ -8,8 +8,8 @@
    - ticai : 优先 reports\\竞彩\\<8位日期>\\微信分桶_<日期>.txt；
              缺省回退到 竞彩全景推演分析_<日期>.md 的「📦 微信分桶」段
              标题「<日期>竞彩数据分析」
-3. 长文自动拆条：单条超过 1500 字按行拆分，分条发送并带「（i/n）」，一条逻辑推送算 1 次额度。
-4. 同一项目同一期同一任务只发一次；每天最多 3 次逻辑推送（状态记在 work\\push_state.json）。
+3. 不拆条：全文一条消息发出（不设长度上限，由钉钉客户端自行处理）。
+4. 同一项目同一期同一任务只发一次；每个任务每天最多 3 次（状态记在 work\\push_state.json）。
 5. KX_DINGTALK=0 或 KX_DINGTALK_OFF=1 时直接拒绝。
 6. 失败只返回非 0 并打印原因，不做任何降级发送。
 
@@ -33,9 +33,8 @@ DWS = Path(os.environ.get(
     r"C:\Users\zhiwei.chen\.dsh\cache\dingtalk\desktop\dws-1.0.71-win32-x64\dws.exe",
 ))
 TARGET = "陈志伟"           # 唯一允许的接收人，写死
-TAG_ALLOWED = {"daily", "fetch3d", "ticai"}   # 允许的任务标记（只影响去重，不影响目标）
-LIMIT_CHARS = 1500          # 单条文本安全上限（超过则拆条）
-DAILY_MAX = 3               # 每天最多推送次数（按逻辑推送计，拆条不额外计数）
+TAG_ALLOWED = {"daily", "fetch3d", "ticai"}   # 允许的任务标记（只影响去重与配额，不影响目标）
+DAILY_MAX_PER_TAG = 3       # 每个任务每天最多推送次数
 STATE = ROOT / "work" / "push_state.json"
 MD_MARKER = "📦 微信分桶（按推荐等级）"
 
@@ -71,21 +70,6 @@ def check_env() -> str | None:
 
 def build(text: str, title: str) -> str:
     return f"【{title}】\n{text}"
-
-
-def split_text(text: str, limit: int = LIMIT_CHARS) -> list[str]:
-    """按行拆分，保证每段不超过 limit 字符。"""
-    chunks, cur, size = [], [], 0
-    for line in text.splitlines():
-        step = len(line) + 1
-        if cur and size + step > limit:
-            chunks.append("\n".join(cur))
-            cur, size = [], 0
-        cur.append(line)
-        size += step
-    if cur:
-        chunks.append("\n".join(cur))
-    return chunks
 
 
 def send(body: str) -> int:
@@ -134,13 +118,33 @@ def extract_ticai(path: Path) -> str:
     raise ValueError("md 中找不到「📦 微信分桶」段")
 
 
+def tag_count(st: dict, day: str, tag: str) -> int:
+    days = st.get("days", {})
+    v = days.get(day, {})
+    if isinstance(v, int):          # 兼容旧格式：整天合计
+        return v if tag == "daily" else 0
+    return int(v.get(tag, 0))
+
+
+def bump_tag(st: dict, day: str, tag: str) -> None:
+    days = st.setdefault("days", {})
+    v = days.get(day)
+    if isinstance(v, int):
+        days[day] = {"daily": v} if v else {}
+        v = days[day]
+    if not isinstance(v, dict):
+        v = {}
+        days[day] = v
+    v[tag] = int(v.get(tag, 0)) + 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", default="kl8", choices=["kl8", "3d", "ticai"])
     ap.add_argument("--period", default="", help="kl8/3d 为 7 位期号，ticai 为 8 位日期")
     ap.add_argument("--file", default="", help="兼容旧用法：仅 kl8，且必须与 --period 一致")
     ap.add_argument("--title", default="", help="兼容旧用法：仅 kl8，且必须为「<期号>数据分析」")
-    ap.add_argument("--tag", default="daily", help="任务标记，只允许 daily/fetch3d/ticai（只用于去重）")
+    ap.add_argument("--tag", default="daily", help="任务标记，只允许 daily/fetch3d/ticai（用于去重与配额）")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--force", action="store_true", help="仅用于人工补发同一期，目标仍然是单聊陈志伟")
     a = ap.parse_args()
@@ -181,40 +185,29 @@ def main() -> int:
     if a.project == "kl8" and "report" not in path.parts:
         return die(f"kl8 文件必须位于 report\\ 下：{path}")
 
-    chunks = split_text(text)
-    bodies = [
-        build(ch, title if len(chunks) == 1 else f"{title}（{i + 1}/{len(chunks)}）")
-        for i, ch in enumerate(chunks)
-    ]
+    body = build(text, title)
 
     st = load_state()
     key = f"{a.project}|{period}:{a.tag}"
     if key in st.get("sent", {}) and not a.force:
         return die(f"{period}（{a.project}/{a.tag}）已经发过（{st['sent'][key]}），同项目同任务同期不重复；确需补发用 --force")
-    n_today = st.get("days", {}).get(today(), 0)
-    if n_today >= DAILY_MAX and not a.force:
-        return die(f"今天已发 {n_today} 次，达到上限 {DAILY_MAX}")
+    n_tag = tag_count(st, today(), a.tag)
+    if n_tag >= DAILY_MAX_PER_TAG and not a.force:
+        return die(f"任务 {a.tag} 今天已发 {n_tag} 次，达到上限 {DAILY_MAX_PER_TAG}")
 
-    total = sum(len(b) for b in bodies)
     if a.dry:
         print(f"[dry] 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} "
-              f"拆条={len(bodies)} 总字数={total} 今日已发={n_today}")
+              f"字数={len(body)} 今日该任务已发={n_tag}")
         print(f"[dry] 文件={path}")
         return 0
 
-    for i, body in enumerate(bodies, 1):
-        rc = send(body)
-        print(f"[钉钉] 第 {i}/{len(bodies)} 条 rc={rc} 字数={len(body)}")
-        if rc != 0:
-            print(f"[钉钉·失败] 第 {i} 条发送失败；已发 {i - 1} 条，本期不记为已发送")
-            return rc
-
-    st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
-    st.setdefault("days", {})[today()] = n_today + 1
-    save_state(st)
-    print(f"[钉钉] rc=0 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} "
-          f"拆条={len(bodies)} 总字数={total}")
-    return 0
+    rc = send(body)
+    if rc == 0:
+        st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
+        bump_tag(st, today(), a.tag)
+        save_state(st)
+    print(f"[钉钉] rc={rc} 目标=单聊{TARGET} 项目={a.project} 期号={period} 任务={a.tag} 字数={len(body)}")
+    return rc
 
 
 if __name__ == "__main__":
