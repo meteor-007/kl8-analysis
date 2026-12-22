@@ -93,7 +93,11 @@ python scripts\hotcold_v2_report.py         # 冷热号完整版专项报告
 
 ## 9. 对外发送（硬规则，2026-12-22 15:26 起）
 
-**唯一允许的对外发送**：`scripts\push_dingtalk.py` 每个任务每期一次（`--tag daily|fetch3d|ticai`，只影响去重键、不影响目标），把 `report\微信分桶_<期>期.txt` 发到钉钉**单聊陈志伟**；标题固定为「<期号>数据分析」。
+**唯一允许的对外发送**：`scripts\push_dingtalk.py`，每个项目只发**自己**的微信桶，每任务每期一次（`--project kl8|3d|ticai`、`--tag daily|fetch3d|ticai`，只影响去重键、不影响目标），目标固定钉钉**单聊陈志伟**：
+
+- kl8（本项目）：`report\微信分桶_<7位期>期.txt`，标题「<期>数据分析」
+- 3d（`C:\D-pan\Dpanqianyi\3D分析-gemini`）：`04-每日报告\微信分桶三彩种_<7位期>.txt`，标题「<期>三彩种数据分析」
+- ticai（`C:\D-pan\Dpanqianyi\ticai`）：`reports\竞彩\<8位日期>\竞彩全景推演分析_<日期>.md` 里的「📦 微信分桶」段，标题「<日期>竞彩数据分析」
 
 除此之外，**禁止一切主动对外发送**，包括但不限于：
 
