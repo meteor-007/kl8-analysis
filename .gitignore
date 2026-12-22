@@ -7,6 +7,9 @@ reports/
 *.log
 _patch*.py
 _tmp_*.py
+# 抓取时每日重写的中间/导出文件（不纳入版本管理）
+data/kl8_raw.json
+data/kl8_*.xlsx
 # 系统文件
 Thumbs.db
 desktop.ini
