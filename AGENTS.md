@@ -90,3 +90,17 @@ python scripts\hotcold_v2_report.py         # 冷热号完整版专项报告
 - `reports\` 已废弃（天擎锁死 `_batch.log`），**禁止新写**
 - 单法复核必须 `--out work\audit\_bt_<key>.json`，跑完把 `report\last_backtest_path.txt` 指回 `report\backtest.json`
 - 自检：`(Get-ChildItem report -File | Where-Object Name -like '_*').Count` 必须为 0
+
+## 9. 对外发送（硬规则，2026-12-22 15:26 起）
+
+**唯一允许的对外发送**：`scripts\push_dingtalk.py` 每期一次，把 `report\微信分桶_<期>期.txt` 发到钉钉**单聊陈志伟**。
+
+除此之外，**禁止一切主动对外发送**，包括但不限于：
+
+- 钉钉群、他人、批量、测试消息；不得用 `dws` 直接发消息，不得调用 `chat +dm/+send-to-group/+messages-send`
+- 企业微信、Server酱、邮件、短信、任何 webhook（`push_wechat.py` 已删除，不得恢复）
+- 任何“顺手发一条”“发给某人确认一下”“批量通知”的行为
+
+例外只有一种：用户**在当前对话里**明确要求发某条消息，且范围、对象、内容都已说清。子代理同样受本条约束；定时任务只走 `push_dingtalk.py`，失败就只打印原因、不降级。
+
+校验：`push_dingtalk.py` 内置目标锁定/文件名校验/同期一次/每日 3 条/开关；改脚本放宽防护视同违规。
