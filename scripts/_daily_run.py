@@ -1,4 +1,4 @@
-import json, sys, re
+import json, sys, re, os
 from collections import Counter
 from pathlib import Path
 import numpy as np
@@ -117,4 +117,13 @@ for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
 xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
 print("="*72); print(wtext)
 print("saved:",xlsx.name)
+# 可选：微信推送（配置了 KX_WEBHOOK / KX_SCKEY 才发，否则静默跳过）
+try:
+    if os.environ.get("KX_WEBHOOK") or os.environ.get("KX_SCKEY"):
+        import subprocess
+        subprocess.run([sys.executable,str(ROOT/"scripts/push_wechat.py"),
+                        "--file",str(ROOT/f"report/微信分桶_{target}期.txt"),
+                        "--title",f"快乐8 {target} 预测"],check=False)
+except Exception as e:
+    print("wechat push skipped:",e)
 json.dump(dict(prev=int(prev["period"]),recap=rec,cons20=cons20),open(ROOT/"work/audit/_recap.json","w",encoding="utf-8"),ensure_ascii=False,indent=1,default=int)
