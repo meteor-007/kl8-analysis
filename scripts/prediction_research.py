@@ -174,7 +174,24 @@ def main() -> int:
         seg = ", ".join(f"{int(order[i]) + 1:02d}({agg[order[i]]:.3f})" for i in range(lo, lo + 20))
         a(f"| {lo + 1}–{lo + 20} | {seg} |")
     a("")
-    a("## 五、已知语义降级（读表时必须打折的 4 项）")
+    a("## 五、号码得票统计（80 码全量，按 29 法得票降序）")
+    a("")
+    dist: dict[int, int] = {}
+    for j in range(1, 81):
+        c = votes.get(j, 0)
+        dist[c] = dist.get(c, 0) + 1
+    a("得票分布：" + "，".join(f"{k}票×{dist[k]}号" for k in sorted(dist)))
+    a("")
+    a("| 排名 | 号码 | 得票 | 得票率 | 近30期出现 | 当前遗漏 | 上期开出 | 进共识20 |")
+    a("|---|---|---|---|---|---|---|---|")
+    cons_set = set(consensus)
+    for i, n in enumerate(sorted(range(1, 81), key=lambda x: (-votes.get(x, 0), x)), 1):
+        v = votes.get(n, 0)
+        a(f"| {i} | {n:02d} | {v}/{len(keys)} | {v / len(keys) * 100:.0f}% | "
+          f"{int(last30[n - 1])}/30 | {gaps[n - 1]} | {'是' if n in last_draw else '否'} | "
+          f"{'✓' if n in cons_set else ''} |")
+    a("")
+    a("## 六、已知语义降级（读表时必须打折的 4 项）")
     a("")
     a("| key | 实际情况 |")
     a("|---|---|")
@@ -184,12 +201,12 @@ def main() -> int:
     a("| `markov_high` | BIC 在 k=1..6 恒选 k=1，与 `markov1` 等价（maxdiff=5.7e-05），46 key 实为 45 个独立模型 |")
     a("")
     if errors:
-        a("## 六、异常")
+        a("## 七、异常")
         a("")
         for e in errors:
             a(f"- {e}")
         a("")
-    a("## 七、复现")
+    a("## 八、复现")
     a("")
     a("```powershell")
     a("cd /d C:\\D-pan\\Dpanqianyi\\数据分析清单")

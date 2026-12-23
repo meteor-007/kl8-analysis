@@ -109,7 +109,17 @@ wechat += ["","三、搭配参考",
         "四、上期命中前三法·本期单独预测"]
 for k,nm,h,pk in p3: wechat.append(f"{k}（上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
 wechat += ["三法交集: "+" ".join(f"{x:02d}" for x in inter),"",
-        "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。"]
+        "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。","",
+        "六、29法逐法明细（各20码）"]
+for k in keys29:
+    m=last["methods"].get(k)
+    if m: wechat.append(f"{k}: "+" ".join(f"{int(x):02d}" for x in m["top20"]))
+wechat += ["","七、号码得票统计（80码，票数降序）"]
+_vord=sorted(range(1,81),key=lambda n:(-vn29.get(n,0),n))
+_dist="，".join(f"{c}票×{sum(1 for n in range(1,81) if vn29.get(n,0)==c)}号" for c in range(0,30) if any(vn29.get(n,0)==c for n in range(1,81)))
+wechat.append("得票分布: "+_dist)
+for i in range(0,80,16):
+    wechat.append(" ".join(f"{n:02d}:{vn29.get(n,0)}" for n in _vord[i:i+16]))
 wtext="\n".join(wechat)
 (ROOT/f"report/微信分桶_{target}期.txt").write_text(wtext,encoding="utf-8")
 ws4=wb.create_sheet("微信分桶原文")
@@ -117,12 +127,11 @@ for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
 xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
 print("="*72); print(wtext)
 print("saved:",xlsx.name)
-# 推送：唯一通道=钉钉单聊陈志伟；push_dingtalk.py 内置防护（目标锁定/文件名校验/同期一次/每日限 3 条）
+# 推送：唯一通道=QQ 邮箱（push_email.py，收件人写死；同任务同期一次）
 try:
     import subprocess
-    subprocess.run([sys.executable,str(ROOT/"scripts/push_dingtalk.py"),
-                    "--file",str(ROOT/f"report/微信分桶_{target}期.txt"),
-                    "--title",f"快乐8 {target} 预测"],check=False)
+    subprocess.run([sys.executable,str(ROOT/"scripts/push_email.py"),
+                    "--project","kl8","--period",str(target),"--tag","daily"],check=False)
 except Exception as e:
     print("push skipped:",e)
 json.dump(dict(prev=int(prev["period"]),recap=rec,cons20=cons20),open(ROOT/"work/audit/_recap.json","w",encoding="utf-8"),ensure_ascii=False,indent=1,default=int)
