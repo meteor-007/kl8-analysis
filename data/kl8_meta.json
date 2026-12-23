@@ -1,6 +1,6 @@
 {
   "source": "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=kl8",
-  "fetched_at": "2026-12-22T18:30:32+08:00",
+  "fetched_at": "2026-12-23T14:30:27+08:00",
   "field_map": {
     "ordered 有序": "kjhyjsx（出球顺序）",
     "unordered 无序": "red（升序）"
@@ -12,17 +12,17 @@
     "seed_periods": 2159,
     "backfilled_from_local": 1816,
     "coverage": {
-      "official": 343,
+      "official": 344,
       "local": 1816,
       "missing": 3
     },
-    "overlap_checked": 343,
+    "overlap_checked": 344,
     "overlap_disagreements": 0,
     "disagreements": []
   },
   "validation": {
-    "issues": 2162,
-    "latest": "2026341 (2026-12-21)",
+    "issues": 2163,
+    "latest": "2026342 (2026-12-22)",
     "oldest": "2020001 (2020-10-28)",
     "duplicate_periods": 0,
     "bad_draw_size": 0,
