@@ -29,12 +29,10 @@ def order_keys():
     from prediction_research import parse_table
     return [k for _, _, k in parse_table()]
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--period", type=int, default=2026343)
-    a = ap.parse_args()
+def render(period: int) -> Path:
+    """生成某期 29 法逐法选号着色图，返回图片路径。"""
     recs = [json.loads(l) for l in (ROOT / "work" / "ledger" / "forecasts.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
-    last = [r for r in recs if r["period"] == a.period][-1]
+    last = [r for r in recs if r["period"] == period][-1]
     methods = last["methods"]
     keys = [k for k in order_keys() if k in methods]
     votes = {}
@@ -60,7 +58,7 @@ def main():
     ax.set_yticks([]); ax.set_xticks([])
     for s in ax.spines.values():
         s.set_visible(False)
-    ax.set_title(f"快乐8 {a.period} 期 · {nr} 种方法逐法选号（每号一色，同色=同一号码）\n"
+    ax.set_title(f"快乐8 {period} 期 · {nr} 种方法逐法选号（每号一色，同色=同一号码）\n"
                  f"颜色出现次数 = 该号被多少种方法选中；右侧候选按得票排序",
                  fontsize=14, pad=10)
 
@@ -79,9 +77,18 @@ def main():
                  fontsize=6.6, color=tc)
     lax.set_xlim(0, 10); lax.set_ylim(0, 8); lax.axis("off")
     lax.set_title("80 码图例（按得票降序）", fontsize=10, loc="left")
-    fig.savefig(ROOT / "report" / f"chart_29法_{a.period}_号码着色.png", dpi=150, bbox_inches="tight")
-    print("saved", f"chart_29法_{a.period}_号码着色.png", "| votes top:", order[:8],
-          [(n, votes.get(n, 0)) for n in order[:8]])
+    out = ROOT / "report" / f"chart_29法_{period}_号码着色.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print("saved", out.name, "| votes top:", [(n, votes.get(n, 0)) for n in order[:8]])
+    return out
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--period", type=int, required=True)
+    a = ap.parse_args()
+    render(a.period)
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

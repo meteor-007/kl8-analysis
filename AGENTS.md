@@ -95,7 +95,7 @@ python scripts\hotcold_v2_report.py         # 冷热号完整版专项报告
 
 **唯一允许的对外发送**：`scripts\push_email.py`（QQ 邮箱 SMTP，收件人写死在 `work\mail.json`，脚本无 `--to` 参数；`work/` 已被 `.gitignore` 屏蔽），每个项目只发**自己**的微信桶，每任务每期一次（`--project kl8|3d|ticai`、`--tag daily|fetch3d|ticai`，只影响去重键）：
 
-- kl8（本项目）：`report\微信分桶_<7位期>期.txt`，标题「<期>数据分析」
+- kl8（本项目）：`report\微信分桶_<7位期>期.txt`，标题「<期>数据分析」；邮件附 `report\chart_29法_<7位期>_号码着色.png`（`scripts\viz29_color.py` 每日自动生成，每号一色+得票图例）
 - 3d（`C:\D-pan\Dpanqianyi\3D分析-gemini`）：`04-每日报告\微信分桶三彩种_<7位期>.txt`，标题「<期>三彩种数据分析」
 - ticai（`C:\D-pan\Dpanqianyi\ticai`）：`reports\竞彩\<8位日期>\微信分桶_<日期>.txt`（由当日 md 的「📦 微信分桶」段生成；缺失才回退 md 段），标题「<日期>竞彩数据分析」
 

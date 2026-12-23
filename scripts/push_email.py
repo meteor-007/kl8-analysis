@@ -20,6 +20,7 @@ import json
 import os
 import smtplib
 import sys
+from email.message import EmailMessage
 from email.header import Header
 from email.mime.text import MIMEText
 from email.utils import formataddr
@@ -86,6 +87,8 @@ def main() -> int:
     ap.add_argument("--tag", default="daily")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--attach", action="append", default=[],
+                    help="附件路径（可重复；png/jpg/pdf，≤10MB）")
     a = ap.parse_args()
 
     if a.tag not in TAG_ALLOWED:
@@ -107,24 +110,45 @@ def main() -> int:
     if must not in text:
         return die(f"正文不含「{must}」，疑似发错文件：{path}")
 
+    atts = []
+    for s in a.attach:
+        p = Path(s).resolve()
+        if not p.exists():
+            return die(f"附件不存在：{p}")
+        if p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pdf"):
+            return die(f"附件类型不允许：{p.name}")
+        if p.stat().st_size > 10 * 1024 * 1024:
+            return die(f"附件超过 10MB：{p.name}")
+        atts.append(p)
+
     st = load_state()
     key = f"{a.project}|{a.period}:{a.tag}"
-    if key in st.get("sent", {}) and not a.force:
+    if key in st.get("sent", {}) and not a.force and not a.dry:
         return die(f"{a.period}（{a.project}/{a.tag}）已经发过（{st['sent'][key]}），同项目同任务同期不重复")
     n_tag = tag_count(st, dt.date.today().isoformat(), a.tag)
-    if n_tag >= DAILY_MAX_PER_TAG and not a.force:
+    if n_tag >= DAILY_MAX_PER_TAG and not a.force and not a.dry:
         return die(f"任务 {a.tag} 今天已发 {n_tag} 封，达到上限 {DAILY_MAX_PER_TAG}")
 
     subject = title
     body = f"【{title}】\n{text}"
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["Subject"] = Header(subject, "utf-8")
+    if atts:
+        msg = EmailMessage()
+        msg.set_content(body)
+        for p in atts:
+            mt = {".png": "image/png", ".jpg": "image/jpeg",
+                  ".jpeg": "image/jpeg", ".pdf": "application/pdf"}[p.suffix.lower()]
+            maintype, subtype = mt.split("/")
+            msg.add_attachment(p.read_bytes(), maintype=maintype, subtype=subtype,
+                               filename=p.name)
+    else:
+        msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = Header(subject, "utf-8") if not atts else subject
     msg["From"] = formataddr(("快乐8预测", c["user"]))
     msg["To"] = c["to"]
 
     if a.dry:
         print(f"[dry] 收件={c['to']} 发件={c['user']} 项目={a.project} 期号={a.period} "
-              f"任务={a.tag} 字数={len(body)} 今日该任务已发={n_tag}")
+              f"任务={a.tag} 字数={len(body)} 附件={[p.name for p in atts]} 今日该任务已发={n_tag}")
         print(f"[dry] 文件={path}")
         return 0
 
@@ -158,7 +182,8 @@ def main() -> int:
     st.setdefault("sent", {})[key] = dt.datetime.now().isoformat(timespec="seconds")
     bump(st, dt.date.today().isoformat(), a.tag)
     save_state(st)
-    print(f"[邮件] 已发送 -> {c['to']} 项目={a.project} 期号={a.period} 任务={a.tag} 字数={len(body)}")
+    print(f"[邮件] 已发送 -> {c['to']} 项目={a.project} 期号={a.period} 任务={a.tag} "
+          f"字数={len(body)} 附件={[p.name for p in atts]}")
     return 0
 
 

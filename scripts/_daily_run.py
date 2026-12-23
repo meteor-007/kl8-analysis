@@ -127,11 +127,19 @@ for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
 xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
 print("="*72); print(wtext)
 print("saved:",xlsx.name)
-# 推送：唯一通道=QQ 邮箱（push_email.py，收件人写死；同任务同期一次）
+# 推送：唯一通道=QQ 邮箱（push_email.py，收件人写死；同任务同期一次）；附 29 法着色图
 try:
     import subprocess
-    subprocess.run([sys.executable,str(ROOT/"scripts/push_email.py"),
-                    "--project","kl8","--period",str(target),"--tag","daily"],check=False)
+    png=None
+    try:
+        from viz29_color import render as _render29
+        png=_render29(int(target))
+    except Exception as e:
+        print("chart skipped:",e)
+    cmd=[sys.executable,str(ROOT/"scripts/push_email.py"),
+         "--project","kl8","--period",str(target),"--tag","daily"]
+    if png: cmd+=["--attach",str(png)]
+    subprocess.run(cmd,check=False)
 except Exception as e:
     print("push skipped:",e)
 json.dump(dict(prev=int(prev["period"]),recap=rec,cons20=cons20),open(ROOT/"work/audit/_recap.json","w",encoding="utf-8"),ensure_ascii=False,indent=1,default=int)
