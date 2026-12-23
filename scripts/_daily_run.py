@@ -127,18 +127,23 @@ for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
 xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
 print("="*72); print(wtext)
 print("saved:",xlsx.name)
-# 推送：唯一通道=QQ 邮箱（push_email.py，收件人写死；同任务同期一次）；附 29 法着色图
+# 推送：唯一通道=QQ 邮箱（push_email.py，收件人写死；同任务同期一次）
+# 附件：本期预测着色图 + 上期命中着色图（若上期已开奖）
 try:
     import subprocess
-    png=None
+    atts=[]
     try:
-        from viz29_color import render as _render29
-        png=_render29(int(target))
+        from viz29_color import render as _render29, load_actual as _actual
+        atts.append(str(_render29(int(target))))
+        _prev=int(target)-1; _act=_actual(_prev)
+        if _act:
+            try: atts.append(str(_render29(_prev,_act)))
+            except Exception as e2: print("hit chart skipped:",e2)
     except Exception as e:
         print("chart skipped:",e)
     cmd=[sys.executable,str(ROOT/"scripts/push_email.py"),
          "--project","kl8","--period",str(target),"--tag","daily"]
-    if png: cmd+=["--attach",str(png)]
+    for p in atts: cmd+=["--attach",p]
     subprocess.run(cmd,check=False)
 except Exception as e:
     print("push skipped:",e)
