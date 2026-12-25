@@ -94,6 +94,7 @@ ws5=wb.create_sheet("前三法预测")
 ws5.append(["方法","上期命中/20","本期20码"])
 for k,nm,h,pk in p3: ws5.append([f"{k}（{nm}）",h," ".join(f"{x:02d}" for x in pk)])
 ws5.append(["三法交集",""," ".join(f"{x:02d}" for x in inter)])
+ws5.append(["三法并集",""," ".join(f"{x:02d}" for x in uni)])
 for c in ws5[1]: c.font=Font(bold=True)
 
 c6=[int(x) for x in cons20[:6]]
@@ -108,7 +109,8 @@ wechat += ["","三、搭配参考",
         "选三: "+f"{c6[0]:02d}+{c6[1]:02d}+{c6[2]:02d} / {c6[3]:02d}+{c6[4]:02d}+{c6[5]:02d}","",
         "四、上期命中前三法·本期单独预测"]
 for k,nm,h,pk in p3: wechat.append(f"{k}（上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
-wechat += ["三法交集: "+" ".join(f"{x:02d}" for x in inter),"",
+wechat += ["三法交集: "+" ".join(f"{x:02d}" for x in inter),
+        "三法并集: "+" ".join(f"{x:02d}" for x in uni),"",
         "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。","",
         "六、29法逐法明细（各20码）"]
 for k in keys29:

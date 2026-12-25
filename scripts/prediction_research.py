@@ -166,7 +166,62 @@ def main() -> int:
         a(f"| {num} | {need} | `{k}` | {r.get('family', '-')} | {fnum(r.get('mean_hits'))} | "
           f"{fnum(r.get('se_block'), 4)} | {r.get('n_eff', '-')} | `{fmt_nums(pk) if pk else '（异常）'}` | {ov}/20 |")
     a("")
-    a("## 四、号码热度速览（80 码，按 29 法平均分降序）")
+    # ---- 上期命中前三法：本期单独预测 + 三法交集 / 并集 ----
+    top3: list[str] = []
+    hits_top: dict[str, int] = {}
+    try:
+        srows = [json.loads(l) for l in (REPORT.parent / "work/ledger/settled.jsonl").open(encoding="utf-8") if l.strip()]
+        if srows:
+            last_settled = max(r["period"] for r in srows)
+            hits_top = {r["key"]: int(r["hits"]) for r in srows if r["period"] == last_settled}
+            top3 = sorted(hits_top, key=lambda k: (-hits_top[k], k))[:3]
+    except Exception as ex:  # noqa: BLE001
+        errors.append(f"top3: {type(ex).__name__}: {ex}")
+    a("## 四、上期命中前三法·本期单独预测（含三法交集 / 并集）")
+    a("")
+    if top3:
+        a("| 方法 | 上期命中 | 本期 20 码 |")
+        a("|---|---|---|")
+        tp: dict[str, list[int]] = {}
+        for k in top3:
+            try:
+                pk3 = [int(x) for x in predict_next(build_all([k])[0], hist)["picks"]]
+            except Exception as ex:  # noqa: BLE001
+                pk3 = []
+                errors.append(f"top3 {k}: {type(ex).__name__}: {ex}")
+            tp[k] = pk3
+            a(f"| `{k}` | {hits_top[k]}/20 | `{fmt_nums(pk3) if pk3 else '（异常）'}` |")
+        a("")
+        sets = [set(v) for v in tp.values() if v]
+        if len(sets) == 3:
+            inter3 = sorted(set.intersection(*sets))
+            union3 = sorted(set.union(*sets))
+            a(f"- **三法交集（{len(inter3)} 码）**：`{fmt_nums(inter3)}`")
+            a(f"- **三法并集（{len(union3)} 码）**：`{fmt_nums(union3)}`")
+            if len(inter3) >= 15:
+                a("- 注意：三法高度同源（同家族），交集退化为大集合，本次交集不具区分力。")
+        if len(hits_top) >= 5:
+            top5k = sorted(hits_top, key=lambda k: (-hits_top[k], k))[:5]
+            p5: dict[str, set[int]] = {}
+            for k in top5k:
+                try:
+                    p5[k] = set(int(x) for x in predict_next(build_all([k])[0], hist)["picks"])
+                except Exception:  # noqa: BLE001
+                    p5[k] = set()
+            cnt5: dict[int, int] = {}
+            for s in p5.values():
+                for n in s:
+                    cnt5[n] = cnt5.get(n, 0) + 1
+            a("")
+            a(f"**前 {len(top5k)} 法（上期命中排序：{', '.join(top5k)}）本期出现次数统计**：")
+            for c in range(len(top5k), 2, -1):
+                ns = sorted(n for n, v in cnt5.items() if v == c)
+                if ns:
+                    a(f"- {c}/{len(top5k)}（{len(ns)} 码）：`{fmt_nums(ns)}`")
+    else:
+        a("（台账未结算到上期，暂无法计算前三法）")
+    a("")
+    a("## 五、号码热度速览（80 码，按 29 法平均分降序）")
     a("")
     a("| 分段 | 号码（分数） |")
     a("|---|---|")
@@ -174,7 +229,7 @@ def main() -> int:
         seg = ", ".join(f"{int(order[i]) + 1:02d}({agg[order[i]]:.3f})" for i in range(lo, lo + 20))
         a(f"| {lo + 1}–{lo + 20} | {seg} |")
     a("")
-    a("## 五、号码得票统计（80 码全量，按 29 法得票降序）")
+    a("## 六、号码得票统计（80 码全量，按 29 法得票降序）")
     a("")
     dist: dict[int, int] = {}
     for j in range(1, 81):
@@ -191,7 +246,7 @@ def main() -> int:
           f"{int(last30[n - 1])}/30 | {gaps[n - 1]} | {'是' if n in last_draw else '否'} | "
           f"{'✓' if n in cons_set else ''} |")
     a("")
-    a("## 六、已知语义降级（读表时必须打折的 4 项）")
+    a("## 七、已知语义降级（读表时必须打折的 4 项）")
     a("")
     a("| key | 实际情况 |")
     a("|---|---|")
@@ -201,12 +256,12 @@ def main() -> int:
     a("| `markov_high` | BIC 在 k=1..6 恒选 k=1，与 `markov1` 等价（maxdiff=5.7e-05），46 key 实为 45 个独立模型 |")
     a("")
     if errors:
-        a("## 七、异常")
+        a("## 八、异常")
         a("")
         for e in errors:
             a(f"- {e}")
         a("")
-    a("## 八、复现")
+    a("## 九、复现")
     a("")
     a("```powershell")
     a("cd /d C:\\D-pan\\Dpanqianyi\\数据分析清单")
