@@ -122,10 +122,24 @@ _dist="，".join(f"{c}票×{sum(1 for n in range(1,81) if vn29.get(n,0)==c)}号"
 wechat.append("得票分布: "+_dist)
 for i in range(0,80,16):
     wechat.append(" ".join(f"{n:02d}:{vn29.get(n,0)}" for n in _vord[i:i+16]))
+vn46={}
+for _m in last["methods"].values():
+    for _x in _m["top20"]: vn46[int(_x)]=vn46.get(int(_x),0)+1
+n46=len(last["methods"])
+wechat += ["","八、46法全码得票占比（80码，票数降序，占比=票数/46）"]
+_d46="，".join(f"{c}票×{sum(1 for n in range(1,81) if vn46.get(n,0)==c)}号" for c in range(0,47) if any(vn46.get(n,0)==c for n in range(1,81)))
+wechat.append("得票分布: "+_d46)
+_v46=sorted(range(1,81),key=lambda n:(-vn46.get(n,0),n))
+for i in range(0,80,16):
+    wechat.append(" ".join(f"{n:02d}:{vn46.get(n,0)}({vn46.get(n,0)/n46*100:.0f}%)" for n in _v46[i:i+16]))
 wtext="\n".join(wechat)
 (ROOT/f"report/微信分桶_{target}期.txt").write_text(wtext,encoding="utf-8")
 ws4=wb.create_sheet("微信分桶原文")
 for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
+ws6=wb.create_sheet("46法全码得票")
+ws6.append(["号码","票数","占比%"])
+for _n in _v46: ws6.append([_n,vn46.get(_n,0),round(vn46.get(_n,0)/n46*100,1)])
+for c in ws6[1]: c.font=Font(bold=True)
 xlsx=ROOT/f"report/预测明细_{target}期.xlsx"; wb.save(xlsx)
 print("="*72); print(wtext)
 print("saved:",xlsx.name)
