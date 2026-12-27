@@ -195,17 +195,24 @@ def main() -> int:
             a(f"| `{k}` | {hits_top[k]}/20 | `{fmt_nums(pk5) if pk5 else '（异常）'}` |")
         a("")
         sets = [set(v) for v in tp.values() if v]
-        if len(sets) == 5:
-            inter5 = sorted(set.intersection(*sets))
-            union5 = sorted(set.union(*sets))
-            a(f"- **五法交集（{len(inter5)} 码）**：`{fmt_nums(inter5) if inter5 else '无（五法无共同号码）'}`")
-            a(f"- **五法并集（{len(union5)} 码）**：`{fmt_nums(union5)}`")
-            if len(inter5) >= 15:
-                a("- 注意：五法高度同源（同家族），交集退化为大集合，本次交集不具区分力。")
         cnt5: dict[int, int] = {}
         for s in sets:
             for n in s:
                 cnt5[n] = cnt5.get(n, 0) + 1
+        if len(sets) == 5:
+            inter5 = sorted(set.intersection(*sets))
+            union5 = sorted(set.union(*sets))
+            if inter5:
+                a(f"- **五法交集（{len(inter5)} 码）**：`{fmt_nums(inter5)}`")
+            else:
+                a("- **五法交集（0 码）**：五法无共同号码，按得票从高到低：")
+                for c in (4, 3, 2, 1):
+                    ns = sorted(n for n, v in cnt5.items() if v == c)
+                    if ns:
+                        a(f"  - {c}票（{len(ns)} 码）：`{fmt_nums(ns)}`")
+            a(f"- **五法并集（{len(union5)} 码）**：`{fmt_nums(union5)}`")
+            if len(inter5) >= 15:
+                a("- 注意：五法高度同源（同家族），交集退化为大集合，本次交集不具区分力。")
         a("")
         a(f"**前 {len(top5)} 法（上期命中排序：{', '.join(top5)}）本期出现次数统计**：")
         for c in range(len(top5), 2, -1):

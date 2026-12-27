@@ -52,11 +52,21 @@ for r in top5:
 _s5=[set(x[3]) for x in p5 if x[3]]
 inter=sorted(set.intersection(*_s5)) if _s5 else []
 uni=sorted(set.union(*_s5)) if _s5 else []
+_tc=Counter()
+for _s in _s5: _tc.update(_s)
+tiers={c:sorted(n for n,v in _tc.items() if v==c) for c in (5,4,3,2,1)}
+def tier_lines(prefix=""):
+    out=[f"{prefix}{c}票（{len(tiers[c])}）: "+" ".join(f"{x:02d}" for x in tiers[c]) for c in (4,3,2,1) if tiers[c]]
+    return out
 print("="*72)
 print(f"[复盘前五法·本期单独预测] {target}")
 for k,nm,h,pk in p5:
     print(f"  {k}（{nm}，上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
-print(f"  五法交集({len(inter)}): "+(" ".join(f"{x:02d}" for x in inter) if inter else "无（五法无共同号码）"))
+if inter:
+    print(f"  五法交集({len(inter)}): "+" ".join(f"{x:02d}" for x in inter))
+else:
+    print("  五法无共同号码，按得票从高到低：")
+    for _l in tier_lines("  "): print(_l)
 print(f"  五法并集({len(uni)}): "+" ".join(f"{x:02d}" for x in uni))
 
 _en_last=set(k for k in last["methods"] if k not in DISABLED)
@@ -100,7 +110,11 @@ for c in ws3[1]: c.font=Font(bold=True)
 ws5=wb.create_sheet("前五法预测")
 ws5.append(["方法","上期命中/20","本期20码"])
 for k,nm,h,pk in p5: ws5.append([f"{k}（{nm}）",h," ".join(f"{x:02d}" for x in pk)])
-ws5.append(["五法交集",""," ".join(f"{x:02d}" for x in inter)])
+if inter:
+    ws5.append(["五法交集",""," ".join(f"{x:02d}" for x in inter)])
+else:
+    for c in (4,3,2,1):
+        if tiers[c]: ws5.append([f"五法{c}票",len(tiers[c])," ".join(f"{x:02d}" for x in tiers[c])])
 ws5.append(["五法并集",""," ".join(f"{x:02d}" for x in uni)])
 for c in ws5[1]: c.font=Font(bold=True)
 
@@ -116,8 +130,12 @@ wechat += ["","三、搭配参考",
         "选三: "+f"{c6[0]:02d}+{c6[1]:02d}+{c6[2]:02d} / {c6[3]:02d}+{c6[4]:02d}+{c6[5]:02d}","",
         "四、上期命中前五法·本期单独预测"]
 for k,nm,h,pk in p5: wechat.append(f"{k}（上期{h}/20）: "+" ".join(f"{x:02d}" for x in pk))
-wechat += ["五法交集: "+(" ".join(f"{x:02d}" for x in inter) if inter else "无（五法无共同号码）"),
-        "五法并集: "+" ".join(f"{x:02d}" for x in uni),"",
+if inter:
+    wechat.append("五法交集: "+" ".join(f"{x:02d}" for x in inter))
+else:
+    wechat.append("五法无共同号码，按得票从高到低：")
+    wechat += tier_lines()
+wechat += ["五法并集: "+" ".join(f"{x:02d}" for x in uni),"",
         "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。","",
         f"六、{len(keys29)}法逐法明细（各20码）"]
 for k in keys29:
