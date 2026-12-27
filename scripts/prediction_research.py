@@ -46,7 +46,7 @@ def main() -> int:
     ap.add_argument("--top", type=int, default=20)
     args = ap.parse_args()
 
-    from kl8pred.core.contract import build_all, minmax, sanitize
+    from kl8pred.core.contract import DISABLED, build_all, minmax, sanitize
     from kl8pred.core.evaluate import predict_next
     from kl8pred.run import _load
 
@@ -174,7 +174,8 @@ def main() -> int:
         srows = [json.loads(l) for l in (REPORT.parent / "work/ledger/settled.jsonl").open(encoding="utf-8") if l.strip()]
         if srows:
             last_settled = max(r["period"] for r in srows)
-            hits_top = {r["key"]: int(r["hits"]) for r in srows if r["period"] == last_settled}
+            hits_top = {r["key"]: int(r["hits"]) for r in srows
+                        if r["period"] == last_settled and r["key"] not in DISABLED}
             top5 = sorted(hits_top, key=lambda k: (-hits_top[k], k))[:5]
     except Exception as ex:  # noqa: BLE001
         errors.append(f"top5: {type(ex).__name__}: {ex}")
