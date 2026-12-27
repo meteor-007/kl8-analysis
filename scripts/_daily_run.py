@@ -55,6 +55,7 @@ uni=sorted(set.union(*_s5)) if _s5 else []
 _tc=Counter()
 for _s in _s5: _tc.update(_s)
 tiers={c:sorted(n for n,v in _tc.items() if v==c) for c in (5,4,3,2,1)}
+sel3=sorted(n for n,v in _tc.items() if v>=3)
 def tier_lines(prefix=""):
     out=[f"{prefix}{c}票（{len(tiers[c])}）: "+" ".join(f"{x:02d}" for x in tiers[c]) for c in (4,3,2,1) if tiers[c]]
     return out
@@ -68,6 +69,7 @@ else:
     print("  五法无共同号码，按得票从高到低：")
     for _l in tier_lines("  "): print(_l)
 print(f"  五法并集({len(uni)}): "+" ".join(f"{x:02d}" for x in uni))
+print(f"  五法≥3票({len(sel3)}): "+" ".join(f"{x:02d}" for x in sel3))
 
 _en_last=set(k for k in last["methods"] if k not in DISABLED)
 vn=consensus(last,_en_last); vn29=consensus(last,set(keys29))
@@ -116,6 +118,7 @@ else:
     for c in (4,3,2,1):
         if tiers[c]: ws5.append([f"五法{c}票",len(tiers[c])," ".join(f"{x:02d}" for x in tiers[c])])
 ws5.append(["五法并集",""," ".join(f"{x:02d}" for x in uni)])
+ws5.append(["五法≥3票",len(sel3)," ".join(f"{x:02d}" for x in sel3)])
 for c in ws5[1]: c.font=Font(bold=True)
 
 c6=[int(x) for x in cons20[:6]]
@@ -136,6 +139,7 @@ else:
     wechat.append("五法无共同号码，按得票从高到低：")
     wechat += tier_lines()
 wechat += ["五法并集: "+" ".join(f"{x:02d}" for x in uni),"",
+        "五法≥3票: "+" ".join(f"{x:02d}" for x in sel3),"",
         "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。","",
         f"六、{len(keys29)}法逐法明细（各20码）"]
 for k in keys29:

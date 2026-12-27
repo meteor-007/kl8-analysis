@@ -211,6 +211,8 @@ def main() -> int:
                     if ns:
                         a(f"  - {c}票（{len(ns)} 码）：`{fmt_nums(ns)}`")
             a(f"- **五法并集（{len(union5)} 码）**：`{fmt_nums(union5)}`")
+            sel3 = sorted(n for n, v in cnt5.items() if v >= 3)
+            a(f"- **五法≥3票（{len(sel3)} 码）**：`{fmt_nums(sel3)}`")
             if len(inter5) >= 15:
                 a("- 注意：五法高度同源（同家族），交集退化为大集合，本次交集不具区分力。")
         a("")
