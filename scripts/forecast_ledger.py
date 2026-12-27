@@ -74,12 +74,13 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="同期已有留痕时追加 revision")
     args = ap.parse_args()
 
-    from kl8pred.core.contract import build_all, sanitize
+    from kl8pred.core.contract import DISABLED, build_all, sanitize
     from kl8pred.core.evaluate import predict_next
     from kl8pred.run import _load
 
     hist, reg, load_errs = _load()
     keys = [k.strip() for k in args.keys.split(",") if k.strip()] or sorted(reg)
+    keys = [k for k in keys if k not in DISABLED]
     latest = int(hist.periods[-1])
     target = latest + 1
 

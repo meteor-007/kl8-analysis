@@ -117,12 +117,12 @@ def rolling_rows(settled: list[dict]) -> dict:
 
 
 def do_backfill(hist, n: int) -> int:
-    from kl8pred.core.contract import build_all, sanitize
+    from kl8pred.core.contract import DISABLED, build_all, sanitize
     from kl8pred.core.evaluate import predict_next
     from kl8pred.run import _load
 
     hist, reg, _ = _load()
-    keys = sorted(reg)
+    keys = [k for k in sorted(reg) if k not in DISABLED]
     start = max(1, hist.n - n)
     existing = {(int(e["period"]), int(e.get("revision", 1))) for e in read_jsonl(FORECASTS)}
     added = 0
