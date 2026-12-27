@@ -5,6 +5,7 @@ import numpy as np
 ROOT=Path(r"C:\D-pan\Dpanqianyi\数据分析清单")
 sys.path.insert(0,str(ROOT))
 from kl8pred.core.data import load_history
+from kl8pred.core.contract import DISABLED
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
@@ -15,7 +16,7 @@ target=int(last["period"])
 prev=max((r for r in L if int(r["period"])<target), key=lambda r:int(r["period"]))
 ti=periods.index(int(prev["period"])); actual=set(int(x) for x in draws[ti])
 txt=(ROOT/"docs/27法对照表.md").read_text(encoding="utf-8")
-keys29=[m.group(1) for m in re.finditer(r"\|\s*\d+[a-c]?\s*\|[^|]+\|\s*`([^`]+)`\s*\|",txt)]
+keys29=[m.group(1) for m in re.finditer(r"\|\s*\d+[a-c]?\s*\|[^|]+\|\s*`([^`]+)`\s*\|",txt) if m.group(1) not in DISABLED]
 
 def consensus(row,keys=None):
     v=Counter()
@@ -23,11 +24,13 @@ def consensus(row,keys=None):
         if keys and k not in keys: continue
         for n in m["top20"]: v[int(n)]+=1
     return v
-v46=consensus(prev); v29=consensus(prev,set(keys29))
+_en46=set(k for k in prev["methods"] if k not in DISABLED)
+v46=consensus(prev,_en46); v29=consensus(prev,set(keys29))
 top46=sorted(v46,key=lambda n:(-v46[n],n))[:20]; top29=sorted(v29,key=lambda n:(-v29[n],n))[:20]
 hot10=sorted(np.argsort(H.mask[max(0,ti-75):ti].sum(0))[::-1][:10]+1)
 rec=[]
 for k,m in prev["methods"].items():
+    if k in DISABLED: continue
     top=set(int(x) for x in m["top20"])
     rec.append(dict(key=k,name=m["name"],hits=len(top&actual),picks=sorted(top)))
 rec.sort(key=lambda r:(-r["hits"],r["key"]))
@@ -35,11 +38,11 @@ rec.sort(key=lambda r:(-r["hits"],r["key"]))
 print("="*72)
 print(f"[复盘] {prev['period']}（数据截止 {prev['data_upto_period']}，生成 {prev['generated_at']}）")
 print("实际开出:", " ".join(f"{n:02d}" for n in sorted(actual)))
-print(f"46法共识20码: {len(set(top46)&actual)}/20（期望5.0）")
-print(f"29法共识20码: {len(set(top29)&actual)}/20（期望5.0）")
+print(f"{len(rec)}法共识20码: {len(set(top46)&actual)}/20（期望5.0）")
+print(f"{len(keys29)}法共识20码: {len(set(top29)&actual)}/20（期望5.0）")
 print(f"自建热号top10: {' '.join(f'{n:02d}' for n in hot10)} → {len(set(hot10)&actual)}/10（期望2.5）")
 hs=[r["hits"] for r in rec]
-print(f"46法单法: 均值{np.mean(hs):.2f} 中位{np.median(hs):.1f} 最高{max(hs)} 最低{min(hs)}")
+print(f"{len(rec)}法单法: 均值{np.mean(hs):.2f} 中位{np.median(hs):.1f} 最高{max(hs)} 最低{min(hs)}")
 print("命中最高10:", [(r['key'],r['hits']) for r in rec[:10]])
 print("命中最低5:", [(r['key'],r['hits']) for r in rec[-5:]])
 top5=rec[:5]; p5=[]
@@ -56,11 +59,12 @@ for k,nm,h,pk in p5:
 print(f"  五法交集({len(inter)}): "+(" ".join(f"{x:02d}" for x in inter) if inter else "无（五法无共同号码）"))
 print(f"  五法并集({len(uni)}): "+" ".join(f"{x:02d}" for x in uni))
 
-vn=consensus(last); vn29=consensus(last,set(keys29))
+_en_last=set(k for k in last["methods"] if k not in DISABLED)
+vn=consensus(last,_en_last); vn29=consensus(last,set(keys29))
 cons20=sorted(vn29,key=lambda n:(-vn29[n],n))[:20]
 print("="*72)
-print(f"[预测] 目标期 {target}，留痕 46 法，异常 {len(last['errors'])}")
-print("29法共识20码:", " ".join(f"{n:02d}" for n in cons20))
+print(f"[预测] 目标期 {target}，留痕 {len(_en_last)} 法，异常 {len(last['errors'])}")
+print(f"{len(keys29)}法共识20码:", " ".join(f"{n:02d}" for n in cons20))
 print("得票:", ", ".join(f"{n:02d}:{vn29[n]}" for n in cons20))
 
 # 近期命中（4 期滚动 + 200 期回测）
@@ -83,11 +87,13 @@ for c in ws[1]: c.font=Font(bold=True)
 ws.freeze_panes="A2"
 ws2=wb.create_sheet(f"{target}预测")
 ws2.append(["key","名称","家族","前20码"])
-for k,m in last["methods"].items(): ws2.append([k,m["name"],m.get("family","")," ".join(f"{n:02d}" for n in m["top20"])])
+for k,m in last["methods"].items():
+    if k in DISABLED: continue
+    ws2.append([k,m["name"],m.get("family","")," ".join(f"{n:02d}" for n in m["top20"])])
 for c in ws2[1]: c.font=Font(bold=True)
 ws2.freeze_panes="A2"
 ws3=wb.create_sheet("共识码")
-ws3.append(["排名","号码","得票(29法)","复盘期开出"])
+ws3.append(["排名","号码",f"得票({len(keys29)}法)","复盘期开出"])
 for i,n in enumerate(cons20): ws3.append([i+1,int(n),vn29[n],"是" if n in actual else "否"])
 for c in ws3[1]: c.font=Font(bold=True)
 
@@ -102,7 +108,7 @@ c6=[int(x) for x in cons20[:6]]
 buckets=[cons20[i:i+5] for i in range(0,20,5)]
 wechat=[f"【快乐8 第{target}期 参考】",
         f"数据截止 {prev['period']}；本组为方法覆盖度记录，不构成投注建议。","",
-        "一、共识20码（29法得票）"," ".join(f"{n:02d}" for n in cons20),"",
+        f"一、共识20码（{len(keys29)}法得票）"," ".join(f"{n:02d}" for n in cons20),"",
         "二、分桶（4桶×5码）"]
 for i,b in enumerate(buckets): wechat.append(f"{'ABCD'[i]}桶: "+" ".join(f"{n:02d}" for n in b))
 wechat += ["","三、搭配参考",
@@ -113,7 +119,7 @@ for k,nm,h,pk in p5: wechat.append(f"{k}（上期{h}/20）: "+" ".join(f"{x:02d}
 wechat += ["五法交集: "+(" ".join(f"{x:02d}" for x in inter) if inter else "无（五法无共同号码）"),
         "五法并集: "+" ".join(f"{x:02d}" for x in uni),"",
         "五、口径","每期独立，任选20码期望命中5.0；选二盈亏线10.53%（2元中19元），选三3.77%（2元中53元）。","",
-        "六、29法逐法明细（各20码）"]
+        f"六、{len(keys29)}法逐法明细（各20码）"]
 for k in keys29:
     m=last["methods"].get(k)
     if m: wechat.append(f"{k}: "+" ".join(f"{int(x):02d}" for x in m["top20"]))
@@ -124,10 +130,11 @@ wechat.append("得票分布: "+_dist)
 for i in range(0,80,16):
     wechat.append(" ".join(f"{n:02d}:{vn29.get(n,0)}" for n in _vord[i:i+16]))
 vn46={}
-for _m in last["methods"].values():
+for _k,_m in last["methods"].items():
+    if _k in DISABLED: continue
     for _x in _m["top20"]: vn46[int(_x)]=vn46.get(int(_x),0)+1
-n46=len(last["methods"])
-wechat += ["","八、46法全码得票占比（80码，票数降序，占比=票数/46）"]
+n46=len(_en_last)
+wechat += ["",f"八、{n46}法全码得票占比（80码，票数降序，占比=票数/{n46}）"]
 _d46="，".join(f"{c}票×{sum(1 for n in range(1,81) if vn46.get(n,0)==c)}号" for c in range(0,47) if any(vn46.get(n,0)==c for n in range(1,81)))
 wechat.append("得票分布: "+_d46)
 _v46=sorted(range(1,81),key=lambda n:(-vn46.get(n,0),n))
@@ -137,7 +144,7 @@ wtext="\n".join(wechat)
 (ROOT/f"report/微信分桶_{target}期.txt").write_text(wtext,encoding="utf-8")
 ws4=wb.create_sheet("微信分桶原文")
 for i,ln in enumerate(wechat): ws4.cell(row=i+1,column=1,value=ln)
-ws6=wb.create_sheet("46法全码得票")
+ws6=wb.create_sheet(f"{n46}法全码得票")
 ws6.append(["号码","票数","占比%"])
 for _n in _v46: ws6.append([_n,vn46.get(_n,0),round(vn46.get(_n,0)/n46*100,1)])
 for c in ws6[1]: c.font=Font(bold=True)

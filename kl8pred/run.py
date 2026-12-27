@@ -78,12 +78,13 @@ def _tamper_text(r: dict) -> str:
 
 
 def cmd_list(args) -> int:
-    from kl8pred.core.contract import FAMILY_CN, FAMILY_ORDER
+    from kl8pred.core.contract import DISABLED, FAMILY_CN, FAMILY_ORDER
     hist, reg, errs = _load()
     print(f"数据：{hist.n} 期（{hist.periods[0]} ~ {hist.periods[-1]}），有出球顺序 {int(hist.order_known.sum())} 期")
-    print(f"已注册方法 {len(reg)} 个：")
+    active = {k: c for k, c in reg.items() if k not in DISABLED}
+    print(f"启用方法 {len(active)} 个（已停用 {len(reg) - len(active)} 个：{', '.join(sorted(DISABLED & set(reg)))}）：")
     for fam in FAMILY_ORDER:
-        keys = [k for k, c in reg.items() if c.family == fam]
+        keys = [k for k, c in active.items() if c.family == fam]
         if not keys:
             continue
         print(f"\n[{FAMILY_CN.get(fam, fam)}] {len(keys)} 个")

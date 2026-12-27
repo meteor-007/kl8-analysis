@@ -47,6 +47,24 @@ class Method:
 
 
 REGISTRY: dict[str, type[Method]] = {}
+
+# 已停用（2026-12-27 用户决定：实盘 8 期 3.75–4.38 的一组先踢出）。
+# 仍保留注册以便追溯与回测复核，但 build_all()/研报/每日流水默认跳过。
+DISABLED: set[str] = {
+    "mean_reversion_v2",
+    "mc_v2",
+    "catboost",
+    "hypergeometric_v2",
+    "pso",
+    "transformer_gan",
+}
+
+
+def active_keys() -> list[str]:
+    """当前启用（未被 DISABLED 剔除）的方法 key，保持注册顺序。"""
+    return [k for k in REGISTRY if k not in DISABLED]
+
+
 FAMILY_ORDER = ["statistical", "markov", "metaheuristic", "ml", "deep"]
 FAMILY_CN = {
     "statistical": "统计与概率",
@@ -95,7 +113,14 @@ def softmax(scores, temperature: float = 1.0) -> np.ndarray:
 def build_all(keys: list[str] | None = None, **params) -> list[Method]:
     """实例化方法；keys=None 表示全部。"""
     from . import methods_loader  # noqa: F401  (触发全部 methods 模块 import)
+    if not REGISTRY:
+        methods_loader.load_all()
     sel = list(REGISTRY) if not keys or keys == ["all"] else keys
+    if keys and keys != ["all"]:
+        off = [k for k in sel if k in DISABLED]
+        if off:
+            raise KeyError(f"已停用的方法：{off}（见 contract.DISABLED）")
+    sel = [k for k in sel if k not in DISABLED]
     missing = [k for k in sel if k not in REGISTRY]
     if missing:
         raise KeyError(f"未知方法：{missing}；可用：{sorted(REGISTRY)}")

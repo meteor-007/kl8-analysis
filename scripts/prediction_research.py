@@ -25,12 +25,13 @@ REPORT = ROOT / "report"
 
 
 def parse_table() -> list[tuple[str, str, str]]:
-    """docs/27法对照表.md → [(编号, 需求名, key), ...]，保持文件顺序。"""
+    """docs/27法对照表.md → [(编号, 需求名, key), ...]，保持文件顺序；跳过 DISABLED。"""
+    from kl8pred.core.contract import DISABLED
     txt = (ROOT / "docs" / "27法对照表.md").read_text(encoding="utf-8")
     out = []
     for ln in txt.split("\n"):
         m = re.match(r"\|\s*(\d+[a-c]?)\s*\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|", ln)
-        if m:
+        if m and m.group(3) not in DISABLED:
             out.append((m.group(1), m.group(2), m.group(3)))
     return out
 
@@ -120,12 +121,12 @@ def main() -> int:
     lines: list[str] = []
     a = lines.append
     stamp = time.strftime("%Y-%m-%d %H:%M")
-    a(f"# 快乐8 · 27 项分析方法整合研报（{target} 期预测）")
+    n_need = len({re.sub(r"[a-c]$", "", n) for n, _, _ in items})
+    a(f"# 快乐8 · {n_need} 项分析方法整合研报（{target} 期预测）")
     a("")
     a(f"- 生成时间：**{stamp}**（预测来源：{src}）")
     a(f"- 数据截止：**{latest} 期**（{hist.dates[-1] if hasattr(hist, 'dates') else '—'}），共 **{n_all} 期**；"
       f"目标期：**{target}**")
-    n_need = len({re.sub(r"[a-c]$", "", n) for n, _, _ in items})
     a(f"- 覆盖：**{n_need} 项需求 / {len(keys)} 个注册 key**（马尔可夫拆 1/2/3 阶）；"
       f"成功出预测 **{ok}** 个；异常 **{len(errors)}** 个")
     a(f"- 上一期开奖号码：`{last_period_nums}`")
@@ -135,7 +136,7 @@ def main() -> int:
       "无一项达到 lift≥0.5（需 ≥5.50）。因此本研报是**方法覆盖度与可复现性记录**，"
       "不构成任何投注建议；单一方法的“高分号”不具备统计优势。")
     a("")
-    a("## 一、共识号码（29 法归一化分数平均 + 得票数）")
+    a(f"## 一、共识号码（{len(keys)} 法归一化分数平均 + 得票数）")
     a("")
     a("| 排名 | 号码 | 得票(共{}) | 平均分 | 近30期出现 | 当前遗漏 | 上期开出 |".format(len(keys)))
     a("|---|---|---|---|---|---|---|")
@@ -213,7 +214,7 @@ def main() -> int:
     else:
         a("（台账未结算到上期，暂无法计算前五法）")
     a("")
-    a("## 五、号码热度速览（80 码，按 29 法平均分降序）")
+    a(f"## 五、号码热度速览（80 码，按 {len(keys)} 法平均分降序）")
     a("")
     a("| 分段 | 号码（分数） |")
     a("|---|---|")
@@ -221,7 +222,7 @@ def main() -> int:
         seg = ", ".join(f"{int(order[i]) + 1:02d}({agg[order[i]]:.3f})" for i in range(lo, lo + 20))
         a(f"| {lo + 1}–{lo + 20} | {seg} |")
     a("")
-    a("## 六、号码得票统计（80 码全量，按 29 法得票降序）")
+    a(f"## 六、号码得票统计（80 码全量，按 {len(keys)} 法得票降序）")
     a("")
     dist: dict[int, int] = {}
     for j in range(1, 81):

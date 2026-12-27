@@ -55,7 +55,7 @@ def render(period: int, actual=None) -> Path:
             votes[int(n)] = votes.get(int(n), 0) + 1
 
     fig = plt.figure(figsize=(14.0, 15.0))
-    gs = fig.add_gridspec(2, 1, height_ratios=[29, 10.5], hspace=0.16)
+    gs = fig.add_gridspec(2, 1, height_ratios=[max(len(keys), 1), 10.5], hspace=0.16)
     ax = fig.add_subplot(gs[0]); lax = fig.add_subplot(gs[1])
     nr, nc = len(keys), 20
     total_hit = 0
