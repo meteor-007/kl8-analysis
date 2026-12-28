@@ -89,12 +89,13 @@ def main() -> int:
         src = "本次现算"
 
     agg /= max(ok, 1)
-    order = np.argsort(-agg, kind="stable")
-    consensus = [int(x) + 1 for x in order[: args.top]]
     votes: dict[int, int] = {}
     for k in keys:
         for n in picks.get(k, []):
             votes[n] = votes.get(n, 0) + 1
+    # 共识口径与微信桶/得票统计一致：先按得票降序，票数相同再按归一化分数平均降序
+    order = sorted(range(80), key=lambda j: (-votes.get(j + 1, 0), -float(agg[j]), j))
+    consensus = [int(x) + 1 for x in order[: args.top]]
 
     # ---- 号码画像：近 30 期出现次数 / 当前遗漏 / 上期是否开出 ----
     mask = hist.mask
@@ -136,7 +137,7 @@ def main() -> int:
       "无一项达到 lift≥0.5（需 ≥5.50）。因此本研报是**方法覆盖度与可复现性记录**，"
       "不构成任何投注建议；单一方法的“高分号”不具备统计优势。")
     a("")
-    a(f"## 一、共识号码（{len(keys)} 法归一化分数平均 + 得票数）")
+    a(f"## 一、共识号码（{len(keys)} 法得票优先，票数相同按归一化分数平均）")
     a("")
     a("| 排名 | 号码 | 得票(共{}) | 平均分 | 近30期出现 | 当前遗漏 | 上期开出 |".format(len(keys)))
     a("|---|---|---|---|---|---|---|")
