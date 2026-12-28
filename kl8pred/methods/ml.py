@@ -383,14 +383,16 @@ class CatBoostMethod(_MLBase):
     耗时 0.41 s/次 vs 原生 CTR 7.44 s/次，且树结构等价。
     这是为了 200 期回测可跑而做的**已声明的降级**；若要"原味对照"，另加 key `catboost_ctr`（本轮不做）。
     保留原 key `catboost` 不变，是为了不破坏历史报告与回测记录。
+    2026-12-28 修复：本 key 已改名为 CatBoost(one-hot 快版)，并新增 catboost_ctr（真 ordered CTR），
+    两 key 并列对照——「快版」与「原味」不再混为一谈。
     """
 
     key = "catboost"
-    name = "CatBoost模型"
+    name = "CatBoost(one-hot 快版)"
     cost = "high"
     paper = ("80 号二分类：CatBoost 的 cat_features 保留 tail/zone 类别接口，输出开出概率\n"
              "实现校准：150×depth4，类别表按期缓存，概率先验校正\n"
-             "（one_hot_max_size=16 → 走 one-hot，未用 ordered CTR；0.41 s/次 vs 7.44 s/次）")
+             "（one_hot_max_size=16 → 走 one-hot，未用 ordered CTR；0.41 s/次 vs 7.44 s/次；真 ordered CTR 版见 catboost_ctr）")
 
     def __init__(self, **params):
         super().__init__(**params)
@@ -448,6 +450,45 @@ class CatBoostMethod(_MLBase):
             return model.predict_proba(Xp)[:, 1]
         except Exception:                                   # noqa: BLE001
             return model.predict_proba(np.asarray(Xp))[:, 1]
+
+
+# ------------------------------------------- 3b. CatBoost 原味 ordered CTR
+@register
+class CatBoostCTRMethod(CatBoostMethod):
+    """CatBoost 的**原味 ordered CTR** 版：one_hot_max_size=2 让 tail(10)/zone(8) 必须走
+    ordered target statistics，max_ctr_complexity=2 允许 (tail, zone) 组合 CTR，不再被 one-hot 短路。
+
+    与 catboost 的关系（2026-12-28 修复审计「名实不符」第 2 条）：
+    * catboost = one-hot 快版（0.41 s/次，树结构等价），已如实改名为 CatBoost(one-hot 快版)；
+    * catboost_ctr = 真 CTR 版（约 7-11 s/次，200 期约 25-37 min），是 CatBoost 语义的对照实现。
+    两 key 共享同一特征/标签/防泄露路径与类别表缓存，唯一差别是类别编码方式。
+    """
+
+    key = "catboost_ctr"
+    name = "CatBoost(ordered CTR)"
+    cost = "high"
+    paper = ("80 号二分类，cat_features 走 ordered CTR（one_hot_max_size=2, max_ctr_complexity=2），"
+             "tail/zone 及其组合统计由 CatBoost 原生计算")
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self.impl_note = "catboost CatBoostClassifier(150x depth4, ordered CTR: one_hot_max_size=2)"
+
+    def _fit(self, pack):
+        (Xtr, cats), _ = self._tables(pack)
+        if self._backend != "catboost":                      # 未装 catboost：如实降级
+            self.impl_note = ("catboost 未安装 -> HistGradientBoostingClassifier"
+                              "（无法复现 ordered CTR，与 catboost 同口径）")
+            return super()._fit(pack)
+        from catboost import CatBoostClassifier  # noqa: PLC0415
+        clf = CatBoostClassifier(
+            iterations=150, depth=4, learning_rate=0.06, l2_leaf_reg=6.0,
+            loss_function="Logloss", random_seed=self.seed, verbose=False,
+            allow_writing_files=False, thread_count=N_JOBS, nan_mode="Min",
+            one_hot_max_size=2, max_ctr_complexity=2,
+        )
+        clf.fit(Xtr, pack["ytr"], cat_features=cats if isinstance(cats, list) else None)
+        return clf
 
 
 # ---------------------------------------------------------------- 4. 多任务学习
@@ -572,21 +613,21 @@ class _MultiHeadMLP:
 class MultiTaskMethod(_MLBase):
     """模型：手写多头 MLP —— 共享隐层(24) 学"是否开出"；辅助头（尾数/分区）默认关闭。
     特征：8 维号级特征 + 最近 6 期 80 号 one-hot(480 维) 经 TruncatedSVD 压到 20 维的共享表示。
-    超参：hidden=24, Adam lr=0.02 退火, 120 轮, aux_w=0.0（辅助头不建，参数 721）, seed=67。
+    超参：hidden=24, Adam lr=0.02 退火, 120 轮, aux_w=0.35（辅助头真建，参数 1315）, seed=67。
     防泄露：SVD 只在 [0,upto) 的训练期上拟合，特征全为 t 前数据。
 
     名实说明（2026-12-21 审计，见 report\审计_总表.md §14）：辅助任务头（aux head，尾数/分区分类）的代码
-    保留可复现，但默认权重 aux_w=0.0 —— 辅助损失项不生效、辅助头不构建（参数 1315→721），
+    保留可复现；但 2026-12-28 前的默认 aux_w=0.0 让辅助损失项不生效、辅助头不构建（参数 1315→721），
     **当前实际计算等于单任务回归**。名字"多任务学习"与实现的这一偏差在此记录在案；
-    若要真多任务，显式传 aux_w>0（实测 OOS AUC 0.5011 vs 0.4994，无增益，故仍默认 0）。
+    现已改为默认 aux_w=0.35（辅助头真建、辅助损失真回传）；实测 OOS AUC 0.5011 vs 0.4994，无增益，但实现与名字已一致。
     保留原 key `multi_task` 不变，是为了不破坏历史报告与回测记录。
     """
 
     key = "multi_task"
     name = "多任务学习"
     cost = "mid"
-    paper = ("硬参数共享的多头网络：开出概率为主任务，尾数/分区分类为可选辅助任务\n"
-             "实现校准：aux_w 默认 0.0（辅助头无增益，OOS AUC 0.5011 vs 0.4994），参数 1315→721\n"
+    paper = ("硬参数共享的多头网络：开出概率为主任务，尾数/分区分类为辅助任务（真多任务）\n"
+             "实现校准：aux_w=0.35（辅助头无增益，OOS AUC 0.5011 vs 0.4994），参数 1315 真参与训练\n"
              "（aux_w=0，实际等于单任务回归）")
 
     def __init__(self, **params):
@@ -596,7 +637,7 @@ class MultiTaskMethod(_MLBase):
         # 缺陷修复：原 `min(lookback, params.get('lookback', 600))` 让 >600 的 lookback 静默失效
         if "lookback" in params and int(params["lookback"]) < MIN_HISTORY:
             raise ValueError(f"multi_task: lookback 必须 >= {MIN_HISTORY}，实际 {params['lookback']}")
-        self.aux_w = float(params.get("aux_w", 0.0))
+        self.aux_w = float(params.get("aux_w", 0.35))
 
     def _fit(self, pack):
         from sklearn.decomposition import TruncatedSVD  # noqa: PLC0415

@@ -392,6 +392,29 @@ class _DCDisc1d(nn.Module):
         return self.net(torch.stack([x, c], dim=1))
 
 
+def _disc_contrib(D, arr) -> np.ndarray:
+    """判别器逐号贡献：翻转当前 80 维状态里第 i 号后，D 真伪 logit 的下降量（80 变体一次前向）。
+
+    修复（2026-12-28，对应审计 §六「D 不参与打分」）：v1 的 D 只在训练期当对手，
+    分数全由 G 出，方法名里的 "GAN" 与打分路径不符。本函数让 D 真正进入排序，
+    与 `dcgan_v2` 同构：贡献越大 = 该号越让 D 觉得"像真的"。
+    """
+    x0 = np.asarray(arr[0, -1, :], dtype=np.float32)
+    with torch.no_grad():
+        base = float(D(_t(x0[None, :]), _t(arr))[0, 0])
+        variants = np.repeat(x0[None, :], _BALLS, axis=0)
+        variants[np.arange(_BALLS), np.arange(_BALLS)] = 1.0 - x0
+        cond = np.repeat(arr, _BALLS, axis=0)
+        dv = D(_t(variants), _t(cond)).numpy().reshape(-1)
+    return base - dv
+
+
+def _z(v) -> np.ndarray:
+    """逐号 z 标准化（80 维，和为 0、标准差 1）。"""
+    v = np.asarray(v, dtype=np.float64)
+    return (v - v.mean()) / (v.std() + 1e-9)
+
+
 @register
 class DCGANMethod(_DeepBase):
     """GAN (DCGAN)：条件式 1D-DCGAN，G(z16, 最近5期) 生成 80 维开出概率当分数。
@@ -399,14 +422,14 @@ class DCGANMethod(_DeepBase):
     数据是 80 维二值序列（一维、无 2D 空间结构），故把 DCGAN 的 2D 转置卷积换成 1D ConvTranspose1d；
     D 用 2 通道 Conv1d 判真伪。12 epoch / batch 128 / Adam 2e-4(0.5,0.999)。
     损失 = 对抗项 + 1.0 × BCE(G(z,cond), Y)（S1：没有这一项，G 与"下一期"无关）。
-    推理：8 个互异 z 的平均 sigmoid 概率（S2），再校准到 Σp=20（S3）。D 不参与打分。
+    推理：8 个互异 z 的平均 sigmoid 概率（S2）+ 判别器逐号贡献（S3），z 标准化后各占一半，
+    再校准到 Σp=20（S4）。
 
-    名实说明（2026-12-21 审计，见 report\审计_总表.md §六）：本方法**实际实现是「带对抗正则的监督生成模型」**，
-    而不是教科书意义上的纯无监督 GAN。判别器 D 只提供对抗正则项，λ=1 的正监督项 BCE(G(z,cond), Y) 主导目标函数，
-    D 的输出**不进入**最终打分（只进损失）。
-    之所以这样实现：纯无监督 GAN 在 25% 稀疏的 80 维 0/1 数据上会模式坍塌成一个"平均号池"，
-    且无法给出可比的逐号分数（30 期回测曾出现"每期同一组 20 号"）。
-    保留原 key `dcgan` 不变，是为了不破坏历史报告与回测记录（4.900 / 0.980 等既有结论仍可对照）。
+    名实说明（2026-12-21 审计 §六 → 2026-12-28 修复）：生成器仍以 λ=1 的正监督项
+    BCE(G(z,cond), Y) 主导目标函数（纯无监督 GAN 在 25% 稀疏的 80 维 0/1 数据上会模式坍塌成
+    "平均号池"，且给不出可比的逐号分数），但**判别器 D 现在真进排序**：
+    ``score = 0.5·z(G 采样均值) + 0.5·z(D 逐号贡献)``，D 贡献的 ptp 记在 `diag_["dcgan_d"]`。
+    这正是 dcgan_v2 的相对 v1 修复点，现回填到 v1 本体；历史 4.900 为"D 不进排序"口径，两者可对照。
     """
 
     key = "dcgan"
@@ -422,7 +445,22 @@ class DCGANMethod(_DeepBase):
         self.diag_["params"] = {"G": int(sum(p.numel() for p in G.parameters())),
                                 "D": int(sum(p.numel() for p in D.parameters()))}
         self._gan_probe_ = lambda x1, k=GAN_K, seed=SEED: _gan_samples(G, x1, k, seed)
-        return lambda x1: _gan_infer(G, x1)
+
+        def fn(x1):
+            arr = np.asarray(x1, dtype=np.float32)
+            while arr.ndim > 3:
+                arr = arr[0]
+            arr = arr.reshape(1, L_SEQ, NUM_BALLS)
+            p = np.asarray(_gan_infer(G, arr), dtype=np.float64).reshape(-1)
+            contrib = _disc_contrib(D, arr)
+            self.diag_["dcgan_d"] = {
+                "d_contrib_ptp": round(float(np.ptp(contrib)), 6),
+                "d_contrib_mean": round(float(contrib.mean()), 6),
+                "w_g": 0.5, "w_d": 0.5,
+            }
+            return 0.5 * _z(p) + 0.5 * _z(contrib)
+
+        return fn
 
 
 # ---------------------------------------------------------------------------
@@ -688,13 +726,12 @@ class TransformerGANMethod(_DeepBase):
 
     条件输入是最近 30 期的完整 0/1 序列，位置编码让注意力能区分期次远近；
     12 epoch / batch 128 / Adam 2e-4(0.5,0.999)；
-    损失 = 对抗项 + 1.0 × BCE(G(z,cond), Y)（S1）；推理 8 个互异 z 的平均 sigmoid 概率（S2）+ Σp=20 校准（S3）。
+    损失 = 对抗项 + 1.0 × BCE(G(z,cond), Y)（S1）；推理 8 个互异 z 的平均 sigmoid 概率（S2）
+    + 判别器逐号贡献（S3）+ Σp=20 校准（S4）。
 
-    名实说明（2026-12-21 审计，见 report\审计_总表.md §六）：与 dcgan 同源，本方法**实际实现也是「带对抗正则的监督生成模型」**，
-    并非纯无监督对抗训练。MLP 判别器 D 只提供对抗正则项，λ=1 的正监督项 BCE(G(z,cond), Y) 主导目标函数，
-    D 的输出**不进入**最终打分（只进损失）。
-    之所以这样实现：纯无监督 GAN 在 25% 稀疏的 80 维 0/1 数据上模式坍塌，且无法给出可比的逐号分数。
-    保留原 key `transformer_gan` 不变，是为了不破坏历史报告与回测记录。
+    名实说明（2026-12-21 审计 §六 → 2026-12-28 修复）：与 dcgan 同源，生成器由 λ=1 的正监督项主导，
+    **判别器 D 现在真进排序**：``score = 0.5·z(G 采样均值) + 0.5·z(D 逐号贡献)``，
+    D 贡献 ptp 记在 `diag_["transformer_gan_d"]`。历史 5.160 为"D 不进排序"口径，可对照。
     """
 
     key = "transformer_gan"
@@ -710,7 +747,22 @@ class TransformerGANMethod(_DeepBase):
         self.diag_["params"] = {"G": int(sum(p.numel() for p in G.parameters())),
                                 "D": int(sum(p.numel() for p in D.parameters()))}
         self._gan_probe_ = lambda x1, k=GAN_K, seed=SEED: _gan_samples(G, x1, k, seed)
-        return lambda x1: _gan_infer(G, x1)
+
+        def fn(x1):
+            arr = np.asarray(x1, dtype=np.float32)
+            while arr.ndim > 3:
+                arr = arr[0]
+            arr = arr.reshape(1, L_SEQ, NUM_BALLS)
+            p = np.asarray(_gan_infer(G, arr), dtype=np.float64).reshape(-1)
+            contrib = _disc_contrib(D, arr)
+            self.diag_["transformer_gan_d"] = {
+                "d_contrib_ptp": round(float(np.ptp(contrib)), 6),
+                "d_contrib_mean": round(float(contrib.mean()), 6),
+                "w_g": 0.5, "w_d": 0.5,
+            }
+            return 0.5 * _z(p) + 0.5 * _z(contrib)
+
+        return fn
 
 
 __all__ = ["LSTMMethod", "DCGANMethod", "AttentionLSTMMethod", "DBNMethod",

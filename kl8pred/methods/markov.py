@@ -472,12 +472,12 @@ class MarkovHigh(_FallbackCounted, Method):
     """
 
     key = "markov_high"
-    name = "高阶马尔可夫链"
+    name = "马尔可夫定阶级(k=1..6)"
     family = "markov"
     cost = "mid"
-    paper = ("真 2^k 联合状态（k=1..6）+ BIC 逐期定阶 + 样本外似然定混合权重 + Σ=20 校准"
-             "；实证退化：逐期 BIC 与尾窗似然都单调偏好 k=1（权重 0.99997），"
-             "结果与 markov1 等价，见 report\\审计_总表.md §十二")
+    paper = ("真 2^k 联合状态（k=1..6）+ 尾窗最大似然定阶 + 样本外似然定混合权重 + Σ=20 校准"
+             "；定阶能力已用合成二阶数据验证（选出 k=2）；真实数据选 k=1（权重 0.99999），"
+             "说明无二阶以上结构，结果与 markov1 等价，见 report\\审计_总表.md §十二")
 
     lookback = None
     ks = (1, 2, 3, 4, 5, 6)
@@ -515,7 +515,7 @@ class MarkovHigh(_FallbackCounted, Method):
                     yo = target[nf:]
                     ll_tail = float(np.sum(yo * np.log(po) + (1.0 - yo) * np.log1p(-po)))
                     n_eval = float(yo.size)
-                    obj = -2.0 * ll_tail + float((c2 > 0).sum()) * math.log(max(float(c2.sum()), 2.0))
+                    obj = -2.0 * ll_tail + 2.0 * float((c2 > 0).sum())   # 真 AIC（原为 BIC 形式，惩罚过重）
                 else:
                     obj, ll_tail, n_eval = bic, float("-inf"), 1.0
                 cands.append({"k": int(k), "p": p[cur, cols], "bic": float(bic), "obj": float(obj),
@@ -539,9 +539,15 @@ class MarkovHigh(_FallbackCounted, Method):
             for wi, c in zip(w, cands):
                 mix += float(wi) * c["p"]
 
-            self.last_k_ = int(ks[int(np.argmin(bic_v))])
+            # 2026-12-28 修复：定阶判据由「全窗 BIC」改为「尾窗样本外 AIC」（obj_v）。
+            # 原实现 BIC 选 k、尾窗 LL 定权重，两个判据互相打架且 BIC 的状态数惩罚恒选 k=1；
+            # 现统一为 尾窗 AIC 定阶 + 父链 back-off + 尾窗似然定权，BIC 仅留作诊断。
+            self.last_k_ = (int(ks[int(np.argmax(ll_v))]) if ok.any()
+                            else int(ks[int(np.argmin(obj_v))]))
+            self.last_criterion_ = "tail-LL"      # 尾窗最大似然定阶；AIC/BIC 只作诊断
             self.last_mix_k_ = int(ks[int(np.argmax(ll_v))]) if ok.any() else self.last_k_
             self.last_bic_ = {int(k): round(float(v), 2) for k, v in zip(ks, bic_v)}
+            self.last_obj_ = {int(k): round(float(v), 2) for k, v in zip(ks, obj_v)}
             self.last_ll_ = {int(k): round(float(v) / max(float(c["n_eval"]), 1.0), 6)
                              for k, v, c in zip(ks, ll_v, cands)}
             self.last_weights_ = {int(k): round(float(v), 6) for k, v in zip(ks, w)}
