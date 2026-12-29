@@ -112,9 +112,15 @@ def analyze() -> dict:
     by_key: dict[str, dict[int, dict]] = {}
     for r in rows:
         by_key.setdefault(r["key"], {})[int(r["period"])] = r
-    common = sorted(set.intersection(*[set(v) for v in by_key.values()])) if by_key else []
-    keys = sorted(by_key)
-    hits = np.array([[by_key[k][p]["hits"] for k in keys] for p in common], dtype=float)
+    all_periods = sorted({p for v in by_key.values() for p in v})
+    latest = all_periods[-1] if all_periods else None
+    # 历史换池/停用会让 47 个 key 找不到共同期：只对"最新一期仍在场"的方法算分
+    keys = sorted(k for k, v in by_key.items() if latest in v)
+    common = sorted(set.intersection(*[set(by_key[k]) for k in keys])) if keys else []
+    hits = (np.array([[by_key[k][p]["hits"] for k in keys] for p in common], dtype=float)
+            if keys and common else np.zeros((0, len(keys))))
+    if hits.size == 0:
+        return {"ok": False, "reason": f"已结算期无共同覆盖（最新期 {latest}，keys={len(keys)}）"}
     stats = {}
     for j, k in enumerate(keys):
         h = hits[:, j]
