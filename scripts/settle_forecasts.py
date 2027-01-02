@@ -54,6 +54,21 @@ def index_of(hist, period: int) -> int | None:
     return int(idx[0]) if idx.size else None
 
 
+def resolve_index(hist, period: int, data_upto=None) -> tuple[int | None, int]:
+    """返回 (数据行号, 实际期号)；跨年改号时回退到「截止期之后的第一期」。"""
+    idx = index_of(hist, period)
+    if idx is not None:
+        return idx, period
+    if data_upto is None:
+        return None, period
+    after = [int(p) for p in hist.periods if int(p) > int(data_upto)]
+    if not after:
+        return None, period
+    cand = min(after)
+    idx = index_of(hist, cand)
+    return (idx, cand) if idx is not None else (None, period)
+
+
 def auc(scores: list[float], actual: set[int]) -> float:
     s = np.asarray(scores, dtype=np.float64)
     pos = np.array([s[n - 1] for n in actual])
@@ -68,7 +83,7 @@ def auc(scores: list[float], actual: set[int]) -> float:
 
 def settle_entry(hist, entry: dict) -> list[dict]:
     period = int(entry["period"])
-    idx = index_of(hist, period)
+    idx, actual_period = resolve_index(hist, period, entry.get("data_upto_period"))
     if idx is None:
         return []
     actual = {int(x) for x in np.flatnonzero(hist.mask[idx]) + 1}
@@ -88,6 +103,7 @@ def settle_entry(hist, entry: dict) -> list[dict]:
             "key": key, "family": v.get("family", ""),
             "hits": len(pk & actual), "auc": round(auc(v["scores"], actual), 6),
             "prev_overlap": len(pk & prev), "consensus_overlap": len(pk & consensus),
+            "actual_period": actual_period,
             "score_hash": v.get("score_hash"), "settled_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         })
     return rows

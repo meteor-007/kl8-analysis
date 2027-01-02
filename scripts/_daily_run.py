@@ -6,6 +6,7 @@ ROOT=Path(r"C:\D-pan\Dpanqianyi\数据分析清单")
 sys.path.insert(0,str(ROOT))
 from kl8pred.core.data import load_history
 from kl8pred.core.contract import DISABLED
+from kl8pred.core.periods import resolve_forecast_period
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
@@ -14,7 +15,10 @@ L=[json.loads(l) for l in (ROOT/"work/ledger/forecasts.jsonl").read_text(encodin
 last=[r for r in L if int(r["period"])==max(int(x["period"]) for x in L)][0]
 target=int(last["period"])
 prev=max((r for r in L if int(r["period"])<target), key=lambda r:int(r["period"]))
-ti=periods.index(int(prev["period"])); actual=set(int(x) for x in draws[ti])
+_pp=resolve_forecast_period(int(prev["period"]), prev.get("data_upto_period"), periods)
+if _pp is None:
+    raise SystemExit(f"[错误] 上期留痕期号 {prev['period']} 在开奖数据中找不到对应期（跨年改号？）")
+ti=periods.index(_pp); actual=set(int(x) for x in draws[ti])
 txt=(ROOT/"docs/27法对照表.md").read_text(encoding="utf-8")
 keys29=[m.group(1) for m in re.finditer(r"\|\s*\d+[a-c]?\s*\|[^|]+\|\s*`([^`]+)`\s*\|",txt) if m.group(1) not in DISABLED]
 
